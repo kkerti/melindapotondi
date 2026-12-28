@@ -135,6 +135,15 @@ export const config: VendureConfig = {
                 public: true,
                 label: [{ languageCode: LanguageCode.hu, value: 'Foxpost automata címe' }],
             },
+            {
+                // The whole pickup point as a JSON string, stored exactly as the storefront sends it.
+                // It comes from the customer's browser and is not validated.
+                name: 'foxpostPointData',
+                type: 'text',
+                nullable: true,
+                public: true,
+                label: [{ languageCode: LanguageCode.hu, value: 'Foxpost automata adatai (JSON)' }],
+            },
         ],
     },
     plugins: [

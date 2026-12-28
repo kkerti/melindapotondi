@@ -103,25 +103,6 @@ used in development.
 - `vendure` - we are referencing the tag we set up during the build.
 - `npm run start:server` - this last part is the actual command that should be run inside the container.
 
-### Docker Compose
-
-We've included a [docker-compose.yml](./docker-compose.yml) file which includes configuration for commonly-used
-services such as PostgreSQL, MySQL, MariaDB, Elasticsearch and Redis.
-
-To use Docker Compose, you will need to have Docker installed on your machine. Here are installation
-instructions for [Mac](https://docs.docker.com/desktop/install/mac-install/), [Windows](https://docs.docker.com/desktop/install/windows-install/),
-and [Linux](https://docs.docker.com/desktop/install/linux/).
-
-You can start the services with:
-
-```shell
-docker-compose up <service>
-
-# examples:
-docker-compose up postgres_db
-docker-compose up redis
-```
-
 ## Plugins
 
 In Vendure, your custom functionality will live in [plugins](https://www.vendure.io/docs/plugins/).
@@ -152,9 +133,8 @@ custom entities. The `vendure-workshop` plugin only adds:
 
 1. **Workshop type = Product.** Create (or reuse) a `Product`, e.g. "Korongozás kezdőknek",
    and set `customFields.requiresShipping = false` (ticket/virtual product — no shipment).
-   The storefront calendar selects workshop products by exactly this `requiresShipping: false`
-   flag, so every product meant to appear in the calendar must set it, and no non-workshop
-   product may set it.
+   This flag is also what tells workshops apart from other products, so no non-workshop product
+   may set it.
 2. **Occurrence = ProductOption under a "Dátum" group.** A `Product` with no option group
    can only hold ONE variant, so to sell multiple dates of the same workshop you must create
    a `ProductOptionGroup` (e.g. "Dátum") on the product, then add one `ProductOption` per
@@ -172,9 +152,9 @@ custom entities. The `vendure-workshop` plugin only adds:
 4. To stop selling an occurrence (e.g. it happened, or is cancelled), set the variant's
    `enabled = false` (or set stock on hand to 0).
 
-The storefront calendar reads these products via the standard shop API
-(`products` filtered by `requiresShipping: false`, then each variant's custom fields and
-`stockLevel`).
+The storefront does not show workshops yet. The data is available in the standard shop API:
+`products` filtered by `requiresShipping: false`, then each variant's custom fields and
+`stockLevel`.
 
 To seed local/environments with sample data, run `npx ts-node scripts/seed-workshops.ts`.
 
