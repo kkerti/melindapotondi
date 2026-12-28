@@ -1,13 +1,13 @@
-# melindapotondi
+# vendure
 
-This project was generated with [`@vendure/create`](https://github.com/vendure-ecommerce/vendure/tree/master/packages/create).
+This project was generated with [`@vendure/create`](https://github.com/vendurehq/vendure/tree/master/packages/create).
 
 Useful links:
 
 - [Vendure docs](https://www.vendure.io/docs)
 - [Vendure Discord community](https://www.vendure.io/community)
-- [Vendure on GitHub](https://github.com/vendure-ecommerce/vendure)
-- [Vendure plugin template](https://github.com/vendure-ecommerce/plugin-template)
+- [Vendure on GitHub](https://github.com/vendurehq/vendure)
+- [Vendure plugin template](https://github.com/vendurehq/plugin-template)
 
 ## Directory structure
 
@@ -20,8 +20,7 @@ Useful links:
 npm run dev
 ```
 
-will start the Vendure server and [worker](https://www.vendure.io/docs/developer-guide/vendure-worker/) processes from
-the `src` directory.
+will start the Vendure server, [worker](https://www.vendure.io/docs/developer-guide/vendure-worker/) and Dashboard.
 
 ## Build
 
@@ -29,7 +28,7 @@ the `src` directory.
 npm run build
 ```
 
-will compile the TypeScript sources into the `/dist` directory.
+will compile the TypeScript sources and build the Dashboard into the `/dist` directory.
 
 ## Production
 
@@ -111,6 +110,55 @@ npx vendure add
 
 and select `[Plugin] Create a new Vendure plugin`.
 
+## Workshop ticketing (Products + Variants)
+
+Workshops are modelled with Vendure's native `Product`/`ProductVariant` concepts — no
+custom entities. The `vendure-workshop` plugin only adds:
+
+- a `requiresShipping` custom field on `Product` (default `true`), plus a conditional
+  `OrderProcess` that only requires a shipping method when the order contains a product
+  that needs it;
+- `startsAt` / `endsAt` / `location` custom fields on `ProductVariant` for the scheduling
+  data;
+- `stockOnHand` = capacity and `trackInventory` = `TRUE` on each variant so Vendure's own
+  stock engine enforces the seat limit.
+
+### How to add a new workshop occurrence (admin workflow)
+
+1. **Workshop type = Product.** Create (or reuse) a `Product`, e.g. "Korongozás kezdőknek",
+   and set `customFields.requiresShipping = false` (ticket/virtual product — no shipment).
+   The storefront calendar selects workshop products by exactly this `requiresShipping: false`
+   flag, so every product meant to appear in the calendar must set it, and no non-workshop
+   product may set it.
+2. **Occurrence = ProductOption under a "Dátum" group.** A `Product` with no option group
+   can only hold ONE variant, so to sell multiple dates of the same workshop you must create
+   a `ProductOptionGroup` (e.g. "Dátum") on the product, then add one `ProductOption` per
+   scheduled date (its code/name is the date label). Each variant is then linked to exactly
+   one option, which is what lets Vendure keep the dates distinct.
+3. **Occurrence = ProductVariant.** Add a new `ProductVariant` for each scheduled date,
+   selecting the matching "Dátum" option for it:
+   - **Name** = the date label seen by customers (e.g. `2026-09-12 14:00`).
+   - **SKU** = a unique per-occurrence id following the `WORKSHOP-{slug}-{YYYYMMDD}-{HHmm}`
+     convention (e.g. `WORKSHOP-korongozas-kezdoknek-20260912-1400`).
+   - **Price** = the ticket price in smallest currency unit (fillér for HUF).
+   - **Stock on hand** = the participant capacity (this is what prevents overselling).
+   - **Track inventory** = `TRUE` (so capacity is always enforced).
+   - **Custom fields** = set `startsAt`, `endsAt` and `location`.
+4. To stop selling an occurrence (e.g. it happened, or is cancelled), set the variant's
+   `enabled = false` (or set stock on hand to 0).
+
+The storefront calendar reads these products via the standard shop API
+(`products` filtered by `requiresShipping: false`, then each variant's custom fields and
+`stockLevel`).
+
+To seed local/environments with sample data, run `npx ts-node scripts/seed-workshops.ts`.
+
+> **Legacy cleanup note:** the previous model created a dedicated `workshops` channel and
+> auto-provisioned `WORKSHOP-%` products/variants. After applying the migration that drops
+> the old `workshop`/`workshop_event` tables, delete any leftover `WORKSHOP-%` products (and
+> the obsolete `workshops` channel) from that era — the seed skips by SKU, but the old rows
+> are otherwise orphaned and invisible to the default-channel storefront.
+
 ## Migrations
 
 [Migrations](https://www.vendure.io/docs/developer-guide/migrations/) allow safe updates to the database schema. Migrations
@@ -144,4 +192,3 @@ You can also run any pending migrations manually, without starting the server vi
 - Make sure your Node version is ^18.17.0 || ^20.3.0 || >=21.0.0 to support the Sharp library.
 - Make sure your package manager is up to date.
 - **Not recommended**: if none of the above helps to resolve the issue, install sharp specifying your machines OS and Architecture. For example: `pnpm install sharp --config.platform=linux --config.architecture=x64` or `npm install sharp --os linux --cpu x64`
-
