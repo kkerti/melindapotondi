@@ -4,14 +4,6 @@ import type { DocumentTypeDecoration } from '@graphql-typed-document-node/core';
 type Exact<T extends { [key: string]: unknown }> = { [K in keyof T]: T[K] };
 /** Internal type. DO NOT USE DIRECTLY. */
 export type Incremental<T> = T | { [P in keyof T]?: P extends ' $fragmentName' | '__typename' ? T[P] : never };
-export type BarionSyncStatus =
-  /** The payment did not succeed, or it cannot be accepted for this order. Nothing was changed. */
-  | 'FAILED'
-  /** Barion has no final result yet. Nothing was changed. */
-  | 'PENDING'
-  /** The order is paid. */
-  | 'SETTLED';
-
 /**
  * Input used to create an Address.
  *
@@ -87,7 +79,7 @@ export type UpdateOrderCustomFieldsInput = {
 export type CartQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type CartQuery = { activeOrder: { id: string, code: string, state: string, totalQuantity: number, subTotalWithTax: number, lines: Array<{ id: string, quantity: number, unitPriceWithTax: number, linePriceWithTax: number, featuredAsset: { preview: string } | null, productVariant: { id: string, name: string, product: { id: string, slug: string } } }> } | null };
+export type CartQuery = { activeOrder: { id: string, state: string, totalQuantity: number, subTotalWithTax: number, lines: Array<{ id: string, quantity: number, unitPriceWithTax: number, linePriceWithTax: number, featuredAsset: { preview: string } | null, productVariant: { id: string, name: string, product: { id: string, slug: string } } }> } | null };
 
 export type AddToCartMutationVariables = Exact<{
   productVariantId: string | number;
@@ -163,7 +155,7 @@ export type ProductQuery = { product: { id: string, name: string, slug: string, 
 export type CheckoutQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type CheckoutQuery = { activeOrder: { id: string, code: string, customer: { firstName: string, lastName: string, emailAddress: string, phoneNumber: string | null } | null, shippingAddress: { fullName: string | null, company: string | null, streetLine1: string | null, streetLine2: string | null, postalCode: string | null, city: string | null, phoneNumber: string | null } | null, billingAddress: { fullName: string | null, company: string | null, streetLine1: string | null, streetLine2: string | null, postalCode: string | null, city: string | null, phoneNumber: string | null } | null, shippingLines: Array<{ shippingMethod: { code: string } }>, customFields: { foxpostPlaceId: string | null, foxpostPointName: string | null, foxpostPointAddress: string | null } | null } | null, eligibleShippingMethods: Array<{ id: string, code: string, name: string, description: string, priceWithTax: number }> };
+export type CheckoutQuery = { activeOrder: { id: string, customer: { firstName: string, lastName: string, emailAddress: string, phoneNumber: string | null } | null, shippingAddress: { fullName: string | null, company: string | null, streetLine1: string | null, streetLine2: string | null, postalCode: string | null, city: string | null, phoneNumber: string | null } | null, billingAddress: { fullName: string | null, company: string | null, streetLine1: string | null, streetLine2: string | null, postalCode: string | null, city: string | null, phoneNumber: string | null } | null, shippingLines: Array<{ shippingMethod: { code: string } }>, customFields: { foxpostPlaceId: string | null, foxpostPointName: string | null, foxpostPointAddress: string | null } | null } | null, eligibleShippingMethods: Array<{ id: string, code: string, name: string, description: string, priceWithTax: number }> };
 
 export type AddressPartsFragment = { fullName: string | null, company: string | null, streetLine1: string | null, streetLine2: string | null, postalCode: string | null, city: string | null, phoneNumber: string | null };
 
@@ -201,15 +193,14 @@ export type PrepareOrderMutation = { customer:
 export type InitiateBarionPaymentMutationVariables = Exact<{ [key: string]: never; }>;
 
 
-export type InitiateBarionPaymentMutation = { initiateBarionPayment: { success: boolean, paymentId: string | null, gatewayUrl: string | null, errorMessage: string | null } };
+export type InitiateBarionPaymentMutation = { initiateBarionPayment: { success: boolean, gatewayUrl: string | null, errorMessage: string | null } };
 
-export type SyncBarionPaymentMutationVariables = Exact<{
-  orderCode: string;
-  paymentId: string;
+export type OrderPaymentsQueryVariables = Exact<{
+  code: string;
 }>;
 
 
-export type SyncBarionPaymentMutation = { syncBarionPayment: { status: BarionSyncStatus, orderState: string | null, barionStatus: string | null, message: string | null } };
+export type OrderPaymentsQuery = { orderByCode: { id: string, payments: Array<{ id: string, method: string, state: string, transactionId: string | null }> | null } | null };
 
 export type PlacedOrderQueryVariables = Exact<{
   code: string;
@@ -251,7 +242,6 @@ export const CartDocument = new TypedDocumentString(`
     query Cart {
   activeOrder {
     id
-    code
     state
     totalQuantity
     subTotalWithTax
@@ -415,7 +405,6 @@ export const CheckoutDocument = new TypedDocumentString(`
     query Checkout {
   activeOrder {
     id
-    code
     customer {
       firstName
       lastName
@@ -499,22 +488,24 @@ export const InitiateBarionPaymentDocument = new TypedDocumentString(`
     mutation InitiateBarionPayment {
   initiateBarionPayment {
     success
-    paymentId
     gatewayUrl
     errorMessage
   }
 }
     `) as unknown as TypedDocumentString<InitiateBarionPaymentMutation, InitiateBarionPaymentMutationVariables>;
-export const SyncBarionPaymentDocument = new TypedDocumentString(`
-    mutation SyncBarionPayment($orderCode: String!, $paymentId: String!) {
-  syncBarionPayment(orderCode: $orderCode, paymentId: $paymentId) {
-    status
-    orderState
-    barionStatus
-    message
+export const OrderPaymentsDocument = new TypedDocumentString(`
+    query OrderPayments($code: String!) {
+  orderByCode(code: $code) {
+    id
+    payments {
+      id
+      method
+      state
+      transactionId
+    }
   }
 }
-    `) as unknown as TypedDocumentString<SyncBarionPaymentMutation, SyncBarionPaymentMutationVariables>;
+    `) as unknown as TypedDocumentString<OrderPaymentsQuery, OrderPaymentsQueryVariables>;
 export const PlacedOrderDocument = new TypedDocumentString(`
     query PlacedOrder($code: String!) {
   orderByCode(code: $code) {

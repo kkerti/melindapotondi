@@ -4,40 +4,18 @@ Integrates the [Barion](https://www.barion.com/) payment gateway with Vendure.
 
 ## How it works
 
-1. `initiateBarionPayment` (shop API) moves the active order to `ArrangingPayment`, starts a Barion
-   payment and returns its `gatewayUrl`. It adds no Vendure payment: the order stays the customer's
-   active order until it is really paid.
-2. The storefront redirects to `gatewayUrl`. Afterwards Barion sends the customer back to
-   `redirectUrl` with `orderCode` and `paymentId` in the query string.
-3. The return page calls `syncBarionPayment(orderCode, paymentId)`, which asks Barion for the result:
-   - `SETTLED`: a settled `barion` payment was added and the order is `PaymentSettled` (or it was
-     paid already).
-   - `PENDING`: no final result yet, ask again. Nothing was changed. Barion allows one query per
-     payment every 5 seconds, so asking more often only repeats the previous answer.
-   - `FAILED`: cancelled, failed or expired. Nothing was changed; to let the customer edit the
-     cart again, transition the order back to `AddingItems`.
-   `barionStatus` is Barion's own status, to tell `Prepared` (not paid yet) from `InProgress` (the bank
-   is processing). It is null when Barion gave no answer.
-4. Barion also calls `callbackUrl` (`POST /payments/barion/callback`), which runs the same sync.
-   This settles the order of a customer who pays and closes the browser. The two can arrive in any
-   order. It answers 200 only for a final result, and otherwise 5xx so that Barion calls again.
-
-The sync is the only way to settle a payment: the payment must have succeeded, belong to the order,
-and match its total and currency. The shop API's public `addPaymentToOrder` is always declined for
-`barion`. The lock which prevents settling an order twice lives in memory, so it does not protect
-against two server instances syncing the same order at the same moment.
-
-### Manual refunds
-
-If a payment succeeds but cannot be accepted (the cart was changed in the meantime, or the order was
-already paid with another payment) the order is left alone and the server logs an error starting with
-`MANUAL REFUND NEEDED`. Refund the customer in Barion. The payment's id is kept in the order's
-internal `barionRefusedPaymentIds` custom field, and it is never accepted for the order again.
-
-If Vendure cannot settle a matching payment, for example because the order is out of stock or was
-unlocked at that moment, the sync fails with an error and changes nothing, so that it can be tried
-again. The server logs `Could not sync Barion payment` with the status `(Succeeded)`; if that keeps
-appearing for an order, the customer has paid and needs help.
+1. `initiateBarionPayment` (shop API mutation) transitions the order to `ArrangingPayment`
+   and adds a `barion` payment via `orderService.addPaymentToOrder`.
+   This invokes `barionPaymentHandler.createPayment`, which calls the Barion
+   `v2/Payment/Start` API and marks the Vendure payment as `Authorized`, storing the
+   Barion `GatewayUrl` in its metadata.
+2. The storefront redirects the customer to that `GatewayUrl`. Upon completion Barion
+   redirects back to `redirectUrl` and sends a server-to-server callback (IPN) to
+   `callbackUrl` (`POST /payments/barion/callback`).
+3. The callback controller resolves the payment state via Barion's
+   `v4/payment/{id}/paymentstate` API and, when `Succeeded`, calls
+   `orderService.settlePayment` so the order moves to `PaymentSettled`.
+   Barion allows one state query per payment every 5 seconds, so its last answer is reused for that long.
 
 ## Configuration
 
@@ -51,11 +29,42 @@ The plugin is initialized in `vendure-config.ts` from environment variables:
 | `BARION_CALLBACK_URL`  | Public URL Barion calls with payment state updates (IPN) | `http://localhost:3000/payments/barion/callback` |
 | `BARION_REDIRECT_URL`  | URL the customer is redirected to after paying           | `http://localhost:5174/checkout/barion-return`  |
 
-## Local development
+## Local development: you MUST run the local tunnel
 
-No tunnel is needed: Barion cannot reach `localhost`, but the return page settles the order. Only to
-test the callback itself, expose port 3000 and set `BARION_CALLBACK_URL` to the public address:
+Barion sends the payment callback (IPN) **server-to-server** to `BARION_CALLBACK_URL`.
+`http://localhost:3000` is not reachable from Barion's servers, so in local/sandbox
+development the callback URL must point at a publicly reachable tunnel to your machine.
+
+Start the tunnel alongside the database (`iac/postgresql`), the Vendure dev server and the
+storefront (`melindapotondi.eu/`, port 5174), and keep it running for the whole checkout flow:
 
 ```sh
-npx localtunnel --port 3000
+npx localtunnel --port 3000 --subdomain melinda-vendure
 ```
+
+This forwards `https://melinda-vendure.loca.lt` to your local `:3000`, and
+`vendure/.env` must set:
+
+```sh
+BARION_CALLBACK_URL=https://melinda-vendure.loca.lt/payments/barion/callback
+```
+
+If the subdomain is taken, drop `--subdomain` (you get a random `.loca.lt` domain)
+and update `BARION_CALLBACK_URL` in `vendure/.env` accordingly.
+
+### What happens if the tunnel is down
+
+The `Payment/Start` call still succeeds and the customer can pay on Barion's site, but
+the callback is never delivered. The Vendure payment stays `Authorized` (the storefront
+shows the pending screen indefinitely) and the order never settles on its own — it must
+be settled manually in the Admin UI. Restart the tunnel, then either re-run the flow or
+settle the payment from the admin.
+
+### Caveats
+
+- `loca.lt` may reject requests based on the `User-Agent` header. If Barion's callback
+  gets a 403, the callback never arrives; switch to a tunnel that forwards headers
+  verbatim (e.g. `cloudflared tunnel`) instead.
+- `apiOptions.trustProxy` is `false` in dev (see `vendure-config.ts`), so the server
+  ignores `X-Forwarded-*` headers from the tunnel. Absolute URLs the server generates
+  will still use `localhost`. Toggle `trustProxy: 1` in dev if that matters.

@@ -1,24 +1,28 @@
 <script lang="ts">
-	import { afterNavigate, refreshAll } from '$app/navigation';
-	import { page } from '$app/state';
-	import { getCart } from '#lib/cart.remote.ts';
+	import { refreshAll } from '$app/navigation';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
-	// Vendure asks Barion at most about every 6 seconds; asking sooner repeats the last answer
-	const RECHECK_MS = 6500;
+	const RECHECK_MS = 2000;
+	const MAX_CHECKS = 30;
+
+	let checks = 0;
+	let gaveUp = $state(false);
 
 	$effect(() => {
-		// `data` is replaced by every check, which schedules the next one
-		if (!data.pending) return;
-		const timer = setTimeout(refreshAll, RECHECK_MS);
+		// `data` is replaced by every check, which schedules the next one. Once the payment is
+		// settled, load() redirects to the order page.
+		if (!data.waiting) return;
+		if (checks >= MAX_CHECKS) {
+			gaveUp = true;
+			return;
+		}
+		const timer = setTimeout(() => {
+			checks += 1;
+			refreshAll();
+		}, RECHECK_MS);
 		return () => clearTimeout(timer);
-	});
-
-	// The header already holds the cart, from before load() unlocked it
-	afterNavigate(() => {
-		if (data.unlocked) getCart().refresh();
 	});
 </script>
 
@@ -26,27 +30,23 @@
 	<title>Fizetés | Melinda Potondi</title>
 </svelte:head>
 
-<div class="mx-auto max-w-xl py-16 text-center">
-	{#if data.pending}
+<div class="mx-auto max-w-xl py-16 text-center" aria-live="polite">
+	{#if !data.waiting}
+		<h1 class="text-4xl">Sikertelen fizetés</h1>
+		<p class="mt-4 text-lg">{data.message}</p>
+		<!-- No preload: loading /checkout unlocks the order -->
+		<a href="/checkout" data-sveltekit-preload-data="false" class="button mt-8">Próbáld újra</a>
+	{:else if gaveUp}
 		<h1 class="text-4xl">A fizetés feldolgozás alatt</h1>
-		<p class="mt-4 text-lg" aria-live="polite">
-			{data.message ?? 'Várjuk a Barion visszajelzését. Ez általában csak néhány másodperc.'}
+		<p class="mt-4 text-lg">
+			A fizetésed feldolgozása folyamatban van. Hamarosan visszaigazoló e-mailt küldünk.
 		</p>
-		<p class="mt-2 text-muted">
-			Az oldal magától frissül. Kérjük, ne fizess újra, amíg nincs eredmény.
-		</p>
-		<a href={page.url.href} data-sveltekit-reload class="mt-8 inline-block underline hover:text-clay-dark">
-			Ellenőrzés most
-		</a>
+		<a href="/" class="button mt-8">Vásárlás folytatása</a>
 	{:else}
-		<h1 class="text-4xl">Nem tudtuk lezárni a rendelést</h1>
-		<p role="alert" class="mt-4 text-lg">{data.message}</p>
-		<a
-			href="mailto:hello@melindapotondi.eu?subject={encodeURIComponent(`Rendelés ${data.orderCode}`)}"
-			class="button mt-8"
-		>
-			Írj nekünk
-		</a>
+		<h1 class="text-4xl">Fizetés ellenőrzése</h1>
+		<p class="mt-4 text-lg">Kérjük, várj, amíg ellenőrizzük a fizetésed…</p>
 	{/if}
-	<p class="mt-8 text-muted">Rendelésszám: {data.orderCode}</p>
+	{#if data.orderCode}
+		<p class="mt-8 text-muted">Rendelésszám: {data.orderCode}</p>
+	{/if}
 </div>

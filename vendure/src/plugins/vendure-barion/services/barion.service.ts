@@ -3,13 +3,14 @@ import { Logger, Order, RequestContext } from '@vendure/core';
 import { VENDURE_BARION_PLUGIN_OPTIONS, loggerCtx } from '../constants';
 import {
     BarionPaymentStartRequest,
+    BarionPaymentStartResponse,
+    BarionPaymentStateResponse,
     Currency,
     isBarionError,
     isPaymentStartResponse,
     isPaymentStateResponse,
     Item,
     Locale,
-    PaymentStatus,
     PaymentTransaction,
     PaymentType,
     PluginInitOptions,
@@ -25,44 +26,19 @@ export interface StartPaymentResult {
     error?: string;
 }
 
-export interface BarionPaymentState {
-    success: true;
-    paymentId: string;
-    status: PaymentStatus;
-    paymentRequestId: string;
-    total: number;
-    currency: string;
-}
-
-export interface PaymentStateError {
-    success: false;
-    error: string;
-    /** Barion does not know this payment, as opposed to not being able to answer. */
-    notFound: boolean;
-}
-
-const START_TIMEOUT_MS = 10_000;
-
-/** Short, because Barion waits at most 15 seconds for an answer to its callback. */
-const STATE_TIMEOUT_MS = 5_000;
-
-/** Barion answers 429 when the same payment is queried more than once within 5 seconds. */
-const STATE_QUERY_INTERVAL_MS = 5_500;
-
-/** Payment ids are valid with and without hyphens, in any case. This is the form we store and compare. */
-export function normalizePaymentId(paymentId: string): string {
-    return paymentId.replace(/-/g, '').toLowerCase();
-}
-
-/** Converts Vendure's minor units. Barion rejects fractions of a forint. */
-function toBarionAmount(amount: number, currencyCode: string): number {
-    return currencyCode === 'HUF' ? Math.round(amount / 100) : amount / 100;
+export interface PaymentStateResult {
+    success: boolean;
+    status?: string;
+    total?: number;
+    currency?: string;
+    error?: string;
 }
 
 @Injectable()
 export class BarionService {
     private readonly apiBaseUrl: string;
-    private readonly recentStates = new Map<string, BarionPaymentState>();
+    // Barion answers one state query per payment every 5 seconds, but the callback and settlePayment both ask.
+    private readonly recentStates = new Map<string, PaymentStateResult>();
 
     constructor(@Inject(VENDURE_BARION_PLUGIN_OPTIONS) private options: PluginInitOptions) {
         this.apiBaseUrl = options.sandbox ? BARION_API_SANDBOX : BARION_API_PRODUCTION;
@@ -73,8 +49,6 @@ export class BarionService {
      * Start a Barion payment for the given order
      */
     async startPayment(ctx: RequestContext, order: Order): Promise<StartPaymentResult> {
-        const amount = (value: number) => toBarionAmount(value, order.currencyCode);
-        // belongsToOrder() relies on this format.
         const paymentRequestId = `${order.code}-${Date.now()}`;
 
         // Map order lines to Barion items
@@ -83,20 +57,20 @@ export class BarionService {
             description: line.productVariant.sku || line.productVariant.name,
             quantity: line.quantity,
             unit: 'db',
-            unitPrice: amount(line.proratedUnitPriceWithTax),
-            itemTotal: amount(line.proratedLinePriceWithTax),
+            unitPrice: line.proratedUnitPriceWithTax / 100, // Convert from cents to currency units
+            itemTotal: line.proratedLinePriceWithTax / 100,
             sku: line.productVariant.sku || undefined,
         }));
 
         // Add shipping as an item if present
-        if (order.shippingWithTax > 0) {
+        if (order.shipping > 0) {
             items.push({
                 name: 'Szállítás',
                 description: 'Szállítási költség',
                 quantity: 1,
                 unit: 'db',
-                unitPrice: amount(order.shippingWithTax),
-                itemTotal: amount(order.shippingWithTax),
+                unitPrice: order.shippingWithTax / 100,
+                itemTotal: order.shippingWithTax / 100,
             });
         }
 
@@ -104,7 +78,7 @@ export class BarionService {
         const transaction: PaymentTransaction = {
             posTransactionId: order.code,
             payee: this.options.payeeEmail,
-            total: amount(order.totalWithTax),
+            total: order.totalWithTax / 100, // Convert from cents
             items,
         };
 
@@ -142,7 +116,6 @@ export class BarionService {
                     'x-pos-key': this.options.posKey
                 },
                 body: JSON.stringify(request),
-                signal: AbortSignal.timeout(START_TIMEOUT_MS),
             });
 
             const data = await response.json();
@@ -172,62 +145,56 @@ export class BarionService {
     }
 
     /**
-     * Get the state of a Barion payment, at most a few seconds old. The id may come straight from
-     * a customer.
+     * Get the current state of a Barion payment
      */
-    async getPaymentState(paymentId: unknown): Promise<BarionPaymentState | PaymentStateError> {
-        // The id becomes part of the URL, so accept nothing but a GUID.
-        if (typeof paymentId !== 'string' || !/^[0-9a-f]{32}$/i.test(paymentId.replace(/-/g, ''))) {
-            return { success: false, notFound: true, error: 'Invalid Barion payment id' };
-        }
+    async getPaymentState(paymentId: string): Promise<PaymentStateResult> {
         const recentState = this.recentStates.get(paymentId);
         if (recentState) {
             return recentState;
         }
         try {
-            const response = await fetch(`${this.apiBaseUrl}/v4/payment/${paymentId}/paymentstate`, {
-                headers: { 'x-pos-key': this.options.posKey },
-                signal: AbortSignal.timeout(STATE_TIMEOUT_MS),
-            });
+            Logger.info(`Fetching payment state for ${paymentId}`, loggerCtx);
+
+            const response = await fetch(
+                `${this.apiBaseUrl}/v4/payment/${paymentId}/paymentstate`,
+                {
+                    method: 'GET',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'x-pos-key': this.options.posKey
+                    },
+                },
+            );
+
+
             const data = await response.json();
+
+            if (isBarionError(data)) {
+                const errorMsg = data.Errors.map(e => `${e.ErrorCode}: ${e.Description}`).join(', ');
+                Logger.error(`Barion payment state fetch failed: ${errorMsg}`, loggerCtx);
+                return { success: false, error: errorMsg };
+            }
 
             if (isPaymentStateResponse(data)) {
                 Logger.info(`Barion payment ${paymentId} status: ${data.Status}`, loggerCtx);
-                const state: BarionPaymentState = {
+                const state: PaymentStateResult = {
                     success: true,
-                    paymentId: normalizePaymentId(data.PaymentId),
                     status: data.Status,
-                    paymentRequestId: data.PaymentRequestId,
                     total: data.Total,
                     currency: data.Currency,
                 };
                 this.recentStates.set(paymentId, state);
-                setTimeout(() => this.recentStates.delete(paymentId), STATE_QUERY_INTERVAL_MS).unref();
+                setTimeout(() => this.recentStates.delete(paymentId), 5000).unref();
                 return state;
             }
-            const errors = isBarionError(data) ? data.Errors : [];
-            const error =
-                errors.map(e => `${e.ErrorCode}: ${e.Description}`).join(', ') || 'Unexpected response from Barion API';
-            Logger.error(`Barion payment state fetch failed: ${error}`, loggerCtx);
-            return { success: false, notFound: errors.some(e => e.ErrorCode === 'NotExistingPaymentId'), error };
-        } catch (e) {
-            const error = e instanceof Error ? e.message : 'Unknown error';
-            Logger.error(`Barion API request failed: ${error}`, loggerCtx);
-            return { success: false, notFound: false, error };
+
+            Logger.error('Unexpected response from Barion API', loggerCtx);
+            return { success: false, error: 'Unexpected response from Barion API' };
+        } catch (error) {
+            const errorMsg = error instanceof Error ? error.message : 'Unknown error';
+            Logger.error(`Barion API request failed: ${errorMsg}`, loggerCtx);
+            return { success: false, error: errorMsg };
         }
-    }
-
-    /** Whether startPayment() started this payment for this order. */
-    belongsToOrder(payment: BarionPaymentState, order: Order): boolean {
-        return payment.paymentRequestId.startsWith(`${order.code}-`);
-    }
-
-    /** Whether the payment is for exactly the order's current total. */
-    coversOrder(payment: BarionPaymentState, order: Order): boolean {
-        return (
-            payment.currency === order.currencyCode &&
-            payment.total === toBarionAmount(order.totalWithTax, order.currencyCode)
-        );
     }
 
     private mapLocale(languageCode: string): Locale {

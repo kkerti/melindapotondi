@@ -107,10 +107,6 @@
 	</p>
 	<ul>
 		<li><strong>vendure_token:</strong> a kosarat köti a böngészőhöz. Legfeljebb 1 évig él.</li>
-		<li>
-			<strong>barion_payment:</strong> a megkezdett fizetés azonosítója, hogy ne lehessen véletlenül kétszer
-			fizetni. Legfeljebb 7 napig él.
-		</li>
 	</ul>
 	<p>A Barion fizetési oldala saját sütiket használhat, a saját tájékoztatója szerint.</p>
 

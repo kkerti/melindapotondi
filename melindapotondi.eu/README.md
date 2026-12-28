@@ -35,6 +35,9 @@ npm run e2e      # starts its own Vendure (3050, fresh SQLite) and a production 
 npm run e2e:dev  # starts nothing: uses the running dev stack (5174 and 3000), leaves an order in it
 ```
 
+Barion cannot call back to localhost, so the test sends Barion's callback to Vendure itself. If Vendure
+is reachable through a tunnel (`BARION_CALLBACK_URL`), run it with `E2E_BARION_CALLBACK=real` instead.
+
 **Every payment that is started but not paid reserves fees in the sandbox wallet for 30 minutes.**
 When the wallet is empty, Barion answers `FacilitatorDoesntHaveEnoughMoney` and no payment can start.
 So do not run a failing test again and again: read the trace in `test-results/` first.
@@ -51,5 +54,6 @@ PORT=3001 ORIGIN=https://shop.example.com VENDURE_SHOP_API_URL=http://localhost:
 - `PORT`: 3000 by default, which is also Vendure's port. `HOST` is `0.0.0.0` by default.
 - `VENDURE_SHOP_API_URL`: read when the server starts, so one build works everywhere.
 - Serve the shop over HTTPS: its cookies are `Secure` in production.
-- In Vendure, set `BARION_REDIRECT_URL` to `<ORIGIN>/checkout/barion-return`.
+- In Vendure, set `BARION_REDIRECT_URL` to `<ORIGIN>/checkout/barion-return`, and `BARION_CALLBACK_URL`
+  to an address of Vendure that Barion can reach: orders are only marked as paid by that callback.
 - Deploy Vendure first when its schema has changed.

@@ -1,5 +1,5 @@
-import { reopenOrder } from '#lib/server/order-lock.ts';
+import { unlockOrder } from '#lib/server/order-lock.ts';
 
 export async function load() {
-	return await reopenOrder();
+	return { unlocked: await unlockOrder() };
 }

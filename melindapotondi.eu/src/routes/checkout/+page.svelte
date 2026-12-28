@@ -25,12 +25,6 @@
 
 <h1 class="text-4xl sm:text-5xl">Pénztár</h1>
 
-{#if data.message || data.paymentFailed}
-	<p role="alert" class="mt-6 rounded-2xl border-2 border-clay bg-paper p-4">
-		{data.message ?? 'A fizetés nem sikerült, próbáld újra. Az adataidat megőriztük.'}
-	</p>
-{/if}
-
 <div class="mt-8">
 	{#if cart && checkout}
 		<CheckoutForm {cart} {checkout} />

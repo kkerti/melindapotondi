@@ -4,7 +4,6 @@ export const CartQuery = graphql(`
 	query Cart {
 		activeOrder {
 			id
-			code
 			state
 			totalQuantity
 			subTotalWithTax

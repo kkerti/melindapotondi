@@ -1,8 +1,5 @@
-import { reopenOrder } from '#lib/server/order-lock.ts';
+import { unlockOrder } from '#lib/server/order-lock.ts';
 
-export async function load({ url }) {
-	return {
-		...(await reopenOrder()),
-		paymentFailed: url.searchParams.has('payment_failed')
-	};
+export async function load() {
+	return { unlocked: await unlockOrder() };
 }

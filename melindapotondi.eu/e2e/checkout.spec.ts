@@ -1,8 +1,24 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 // Published Barion sandbox test card: https://docs.barion.com/Sandbox
 const CARD = { number: '4444888888885559', expiry: '1230', cvc: '123', name: 'Teszt Elek' };
 const EMAIL = 'teszt.elek@example.com';
+
+const VENDURE = process.env.E2E_TARGET === 'dev' ? 'http://localhost:3000' : 'http://localhost:3050';
+
+/**
+ * Stands in for Barion's IPN, the callback that makes Vendure settle the payment: Barion cannot
+ * reach localhost. Sends the same request to the same endpoint. Vendure still asks Barion itself
+ * whether the payment succeeded. Not needed when Vendure is reachable through a tunnel.
+ */
+async function sendBarionCallback(page: Page) {
+	const params = new URL(page.url()).searchParams;
+	const response = await page.request.post(`${VENDURE}/payments/barion/callback`, {
+		params: { orderCode: params.get('orderCode')! },
+		form: { PaymentId: params.get('paymentId')! }
+	});
+	expect(response.status()).toBe(200);
+}
 
 test('buy a product and pay with Barion', async ({ page }) => {
 	// Home. Once this page is idle it is hydrated, and so is every page reached by its links.
@@ -48,7 +64,13 @@ test('buy a product and pay with Barion', async ({ page }) => {
 	await page.locator('#CardHolderName').fill(CARD.name);
 	await page.locator('#StartGuestPayment').click();
 
-	// Back in the shop, through /checkout/barion-return
+	// Back in the shop. The return page waits until Vendure has settled the payment.
+	// With a tunnel Barion's callback usually arrives first, and the return page redirects at once.
+	if (process.env.E2E_BARION_CALLBACK !== 'real') {
+		await page.waitForURL((url) => url.pathname === '/checkout/barion-return', { timeout: 60_000 });
+		await sendBarionCallback(page);
+	}
+
 	await page.waitForURL('/order/*', { timeout: 60_000 });
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Köszönjük a rendelésed!');
 	const order = page.getByRole('main');
