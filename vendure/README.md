@@ -16,6 +16,20 @@ Useful links:
 
 ## Development
 
+First time: copy `.env.example` to `.env` and fill it in. Then start Postgres and create the shop:
+
+```
+cd ../iac/postgresql && docker compose up -d
+cd ../../vendure && npm run dev:setup
+```
+
+`dev:setup` drops the database and the uploaded assets, runs the migrations and seeds a Hungarian
+demo shop (`src/data`). Run it as often as you like; it only works with `APP_ENV=dev`. Stop the
+dev server first. `npm run dev:reset-db` only recreates the empty database.
+
+The Barion payment method is part of the seed and its credentials are read from `.env`, so it
+works after every reset.
+
 ```
 npm run dev
 ```
@@ -152,12 +166,6 @@ The storefront calendar reads these products via the standard shop API
 `stockLevel`).
 
 To seed local/environments with sample data, run `npx ts-node scripts/seed-workshops.ts`.
-
-> **Legacy cleanup note:** the previous model created a dedicated `workshops` channel and
-> auto-provisioned `WORKSHOP-%` products/variants. After applying the migration that drops
-> the old `workshop`/`workshop_event` tables, delete any leftover `WORKSHOP-%` products (and
-> the obsolete `workshops` channel) from that era — the seed skips by SKU, but the old rows
-> are otherwise orphaned and invisible to the default-channel storefront.
 
 ## Migrations
 

@@ -1,0 +1,9 @@
+# Local development database. Start it with `docker compose up -d` in this directory.
+#
+# Name, user, password and port come from vendure/.env, so there is one place to set them and
+# no password in git. Compose can only read an env file outside this directory via `include`.
+name: melindapotondi-db
+
+include:
+  - path: ./postgres.yml
+    env_file: ../../vendure/.env

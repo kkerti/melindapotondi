@@ -1,5 +1,6 @@
 import {
     dummyPaymentHandler,
+    LanguageCode,
     DefaultJobQueuePlugin,
     DefaultSchedulerPlugin,
     DefaultSearchPlugin,
@@ -62,6 +63,7 @@ class OrderByCodeWindowAccessStrategy implements OrderByCodeAccessStrategy {
 }
 
 export const config: VendureConfig = {
+    defaultLanguageCode: LanguageCode.hu,
     apiOptions: {
         port: serverPort,
         adminApiPath: 'admin-api',
@@ -108,7 +110,33 @@ export const config: VendureConfig = {
     },
     // When adding or altering custom field definitions, the database will
     // need to be updated. See the "Migrations" section in README.md.
-    customFields: {},
+    customFields: {
+        // The Foxpost parcel locker chosen at checkout. The storefront sets these with the
+        // standard `setOrderCustomFields` mutation.
+        Order: [
+            {
+                name: 'foxpostPlaceId',
+                type: 'string',
+                nullable: true,
+                public: true,
+                label: [{ languageCode: LanguageCode.hu, value: 'Foxpost automata azonosító' }],
+            },
+            {
+                name: 'foxpostPointName',
+                type: 'string',
+                nullable: true,
+                public: true,
+                label: [{ languageCode: LanguageCode.hu, value: 'Foxpost automata neve' }],
+            },
+            {
+                name: 'foxpostPointAddress',
+                type: 'string',
+                nullable: true,
+                public: true,
+                label: [{ languageCode: LanguageCode.hu, value: 'Foxpost automata címe' }],
+            },
+        ],
+    },
     plugins: [
         GraphiqlPlugin.init(),
         AssetServerPlugin.init({
@@ -147,7 +175,7 @@ export const config: VendureConfig = {
             posKey: process.env.BARION_POS_KEY || '',
             payeeEmail: process.env.BARION_PAYEE_EMAIL || '',
             callbackUrl: process.env.BARION_CALLBACK_URL || 'http://localhost:3000/payments/barion/callback',
-            redirectUrl: process.env.BARION_REDIRECT_URL || 'http://localhost:4321/checkout/barion-return',
+            redirectUrl: process.env.BARION_REDIRECT_URL || 'http://localhost:5173/checkout/barion-return',
             sandbox: process.env.BARION_SANDBOX === 'true',
         }),
         VendureWorkshopPlugin.init(),

@@ -26,7 +26,7 @@ The plugin is initialized in `vendure-config.ts` from environment variables:
 | `BARION_PAYEE_EMAIL`   | Payee email for the transaction                          |                                               |
 | `BARION_SANDBOX`       | `"true"` to use `api.test.barion.com`                    | `false`                                       |
 | `BARION_CALLBACK_URL`  | Public URL Barion calls with payment state updates (IPN) | `http://localhost:3000/payments/barion/callback` |
-| `BARION_REDIRECT_URL`  | URL the customer is redirected to after paying           | `http://localhost:4321/checkout/barion-return`  |
+| `BARION_REDIRECT_URL`  | URL the customer is redirected to after paying           | `http://localhost:5173/checkout/barion-return`  |
 
 ## Local development: you MUST run the local tunnel
 
