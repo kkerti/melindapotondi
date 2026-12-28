@@ -1,16 +1,16 @@
-import { Mutation, Resolver } from '@nestjs/graphql';
+import { Args, Mutation, Resolver } from '@nestjs/graphql';
 import {
     ActiveOrderService,
     Ctx,
     EntityHydrator,
     isGraphQlErrorResult,
-    Logger,
     OrderService,
-    OrderState,
     RequestContext,
     Transaction,
 } from '@vendure/core';
-import { loggerCtx } from '../constants';
+
+import { BarionSyncResult, BarionSyncService } from '../services/barion-sync.service';
+import { BarionService } from '../services/barion.service';
 
 interface BarionPaymentResult {
     success: boolean;
@@ -25,88 +25,39 @@ export class BarionShopResolver {
         private activeOrderService: ActiveOrderService,
         private orderService: OrderService,
         private entityHydrator: EntityHydrator,
+        private barionService: BarionService,
+        private barionSyncService: BarionSyncService,
     ) {}
 
     @Transaction()
     @Mutation()
     async initiateBarionPayment(@Ctx() ctx: RequestContext): Promise<BarionPaymentResult> {
-        // Get the active order
         const order = await this.activeOrderService.getActiveOrder(ctx, undefined);
-
         if (!order) {
-            return {
-                success: false,
-                errorMessage: 'No active order found',
-            };
+            return { success: false, errorMessage: 'No active order found' };
         }
-
-        // Hydrate the order lines and other required relations
         await this.entityHydrator.hydrate(ctx, order, {
             relations: ['lines', 'lines.productVariant', 'customer', 'shippingLines'],
         });
-
         if (order.lines.length === 0) {
-            return {
-                success: false,
-                errorMessage: 'Order has no items',
-            };
+            return { success: false, errorMessage: 'Order has no items' };
         }
-
-        Logger.info(`Initiating Barion payment for order ${order.code}`, loggerCtx);
-
-        // Transition order to ArrangingPayment state if not already.
         if (order.state !== 'ArrangingPayment') {
-            const transitionResult = await this.orderService.transitionToState(ctx, order.id, 'ArrangingPayment' as OrderState);
-            
-            if (transitionResult && 'errorCode' in transitionResult) {
-                Logger.error(`Failed to transition order to ArrangingPayment: ${transitionResult.message}`, loggerCtx);
-                return {
-                    success: false,
-                    errorMessage: `Cannot proceed to payment: ${transitionResult.message}`,
-                };
+            const result = await this.orderService.transitionToState(ctx, order.id, 'ArrangingPayment');
+            if (isGraphQlErrorResult(result)) {
+                return { success: false, errorMessage: result.transitionError };
             }
         }
+        const { success, paymentId, gatewayUrl, error } = await this.barionService.startPayment(ctx, order);
+        return { success, paymentId, gatewayUrl, errorMessage: error };
+    }
 
-        // Add payment to order - this triggers barion.handler.createPayment()
-        // which calls barionService.startPayment() and stores gatewayUrl in metadata.
-        // The payment starts in 'Authorized' state (pending external confirmation from Barion callback).
-        const addPaymentResult = await this.orderService.addPaymentToOrder(ctx, order.id, {
-            method: 'barion',
-            metadata: {},
-        });
-
-        if (isGraphQlErrorResult(addPaymentResult)) {
-            Logger.error(`Failed to add payment to order: ${addPaymentResult.message}`, loggerCtx);
-            return {
-                success: false,
-                errorMessage: addPaymentResult.message,
-            };
-        }
-
-        // Without hydration, payments on Order is empty.
-        await this.entityHydrator.hydrate(ctx, addPaymentResult, {relations: ["payments"]})
-
-        // Extract the Barion payment details from the payment metadata set by the handler
-        const payment = addPaymentResult.payments?.find(p => p.method === 'barion' && p.state === 'Authorized');
-
-        const barionPaymentId = payment?.transactionId;
-
-        const gatewayUrl = payment?.metadata?.gatewayUrl as string | undefined;
-
-        if (!payment || !payment.transactionId || !gatewayUrl) {
-            Logger.error(`Barion payment created but missing metadata. PaymentId: ${barionPaymentId}, GatewayUrl: ${gatewayUrl}`, loggerCtx);
-            return {
-                success: false,
-                errorMessage: 'Failed to start Barion payment - missing payment details',
-            };
-        }
-
-        Logger.info(`Barion payment started: ${barionPaymentId}, Vendure payment: ${payment.id}`, loggerCtx);
-
-        return {
-            success: true,
-            paymentId: barionPaymentId,
-            gatewayUrl: gatewayUrl,
-        };
+    // No @Transaction() here: the sync must commit before it releases its lock on the order.
+    @Mutation()
+    syncBarionPayment(
+        @Ctx() ctx: RequestContext,
+        @Args() args: { orderCode: string; paymentId: string },
+    ): Promise<BarionSyncResult> {
+        return this.barionSyncService.sync(ctx, args.orderCode, args.paymentId);
     }
 }

@@ -9,6 +9,9 @@ export async function resetDatabase(): Promise<void> {
     if (process.env.APP_ENV !== 'dev') {
         throw new Error('Refusing to drop the database: APP_ENV is not "dev".');
     }
+    if (!['localhost', '127.0.0.1'].includes(process.env.DB_HOST)) {
+        throw new Error('Refusing to drop the database: DB_HOST is not this machine.');
+    }
     const maintenanceDb = await new DataSource({
         type: 'postgres',
         host: process.env.DB_HOST,

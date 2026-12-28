@@ -39,6 +39,7 @@ import { collections, products, shippingMethods } from './shop-data';
 
 const languageCode = LanguageCode.hu;
 const VAT_PERCENT = 27;
+const JOBS_TIMEOUT_MS = 2 * 60 * 1000;
 
 /** Vendure stores money in minor units, also for HUF: 8 900 Ft is 890000. */
 const forint = (amount: number) => amount * 100;
@@ -245,11 +246,19 @@ async function waitForJobs(app: INestApplicationContext) {
     if (!isInspectableJobQueueStrategy(jobQueueStrategy)) {
         throw new Error('The seed needs an inspectable job queue strategy.');
     }
-    // Vendure debounces some events by 50ms before it adds their jobs. Let those arrive first.
-    let pending = 1;
-    while (pending > 0) {
+    const deadline = Date.now() + JOBS_TIMEOUT_MS;
+    while (true) {
+        // Wait before the first check too: Vendure debounces some events by 50ms before it adds
+        // their jobs.
         await new Promise(resolve => setTimeout(resolve, 500));
-        pending = (await jobQueueStrategy.findMany({ filter: { isSettled: { eq: false } } })).totalItems;
+        const unsettled = await jobQueueStrategy.findMany({ filter: { isSettled: { eq: false } } });
+        if (unsettled.totalItems === 0) {
+            break;
+        }
+        if (Date.now() > deadline) {
+            const queues = [...new Set(unsettled.items.map(job => job.queueName))].join(', ');
+            throw new Error(`${unsettled.totalItems} job(s) did not finish in time, in: ${queues}`);
+        }
     }
     const failed = await jobQueueStrategy.findMany({ filter: { state: { eq: JobState.FAILED } } });
     if (failed.totalItems > 0) {

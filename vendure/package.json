@@ -25,7 +25,8 @@
     "@vendure/email-plugin": "3.9",
     "@vendure/graphiql-plugin": "3.9",
     "dotenv": "17.4.2",
-    "pg": "8.23.0"
+    "pg": "8.23.0",
+    "sharp": "0.35.6"
   },
   "devDependencies": {
     "@vendure/cli": "3.9",

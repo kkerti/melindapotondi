@@ -1,124 +1,51 @@
-import { Body, Controller, Get, Inject, Post, Query, Req, Res } from '@nestjs/common';
+import { Body, Controller, Post, Query, Req, Res } from '@nestjs/common';
+import { Logger, RequestContextService } from '@vendure/core';
 import { Request, Response } from 'express';
-import {
-    InternalServerError,
-    Logger,
-    Order,
-    OrderService,
-    PaymentService,
-    RequestContext,
-    RequestContextService,
-    TransactionalConnection,
-} from '@vendure/core';
-import { VENDURE_BARION_PLUGIN_OPTIONS, loggerCtx } from '../constants';
-import { PluginInitOptions, PaymentStatus } from '../types';
-import { BarionService } from '../services/barion.service';
+
+import { loggerCtx } from '../constants';
+import { BarionSyncService } from '../services/barion-sync.service';
+import { STATE_QUERY_INTERVAL_MS } from '../services/barion.service';
 
 /**
- * Controller to handle Barion IPN (Instant Payment Notification) callbacks.
- *
- * Barion sends a GET request to this endpoint when the payment status changes.
- * The PaymentId is passed as a query parameter.
+ * Receives Barion's server-to-server callback, sent whenever the state of a payment changes.
+ * The callback only says "look at this payment", so it needs no authentication: the state itself
+ * is always fetched from Barion.
  */
 @Controller('payments/barion')
 export class BarionCallbackController {
     constructor(
-        private barionService: BarionService,
-        private orderService: OrderService,
-        private paymentService: PaymentService,
-        private connection: TransactionalConnection,
+        private barionSyncService: BarionSyncService,
         private requestContextService: RequestContextService,
-        @Inject(VENDURE_BARION_PLUGIN_OPTIONS) private options: PluginInitOptions,
     ) {}
 
-    /**
-     * Barion callback endpoint (IPN)
-     * Called by Barion via POST when the payment status changes.
-     * Barion sends PaymentId in the request body.
-     */
     @Post('callback')
     async handleCallback(
-        @Query('orderCode') orderCode: string,
-        @Body() body: { PaymentId?: string },
+        @Query('orderCode') orderCode: string | undefined,
+        @Body() body: { PaymentId?: string } | undefined,
         @Req() req: Request,
         @Res() res: Response,
     ): Promise<void> {
-        const paymentId = body.PaymentId;
-        Logger.info(`Received Barion callback (POST) for paymentId: ${paymentId}, orderCode: ${orderCode}`, loggerCtx);
-
-        // Barion requires a 200 response within 15 seconds
-        // Send response immediately, process async
+        // Barion requires a 200 response within 15 seconds, so respond first.
         res.status(200).send('OK');
 
-        if (!paymentId) {
-            Logger.warn('Barion callback received without PaymentId in body', loggerCtx);
+        const paymentId = body?.PaymentId;
+        if (!orderCode || !paymentId) {
+            Logger.warn('Barion callback received without an orderCode or PaymentId', loggerCtx);
             return;
         }
-
         try {
-            await this.processCallback(paymentId, orderCode, req);
-        } catch (error) {
-            Logger.error(`Error processing Barion callback: ${error}`, loggerCtx);
-        }
-    }
-
-    private async processCallback(paymentId: string, orderCode: string, req: Request): Promise<void> {
-
-        // Create a request context for internal operations
-        // Pass the request object so EmailPlugin can access headers, this is how it was 
-        const ctx = await this.requestContextService.create({
-            apiType: 'admin',
-            req,
-        });
-
-        // Get the payment state from Barion
-        const paymentState = await this.barionService.getPaymentState(paymentId);
-
-        if (!paymentState.success) {
-            Logger.error(`Failed to get Barion payment state: ${paymentState.error}`, loggerCtx);
-            return;
-        }
-
-        Logger.info(`Barion payment ${paymentId} status: ${paymentState.status}`, loggerCtx);
-
-        // Find the order and payment
-        const order = await this.orderService.findOneByCode(ctx, orderCode, ['payments']);
-
-        if (!order) {
-            Logger.error(`Order not found for orderCode: ${orderCode}`, loggerCtx);
-            return;
-        }
-
-        // Find the payment with matching Barion payment ID
-        const payment = order.payments?.find(p => p.method === 'barion' && p.transactionId === paymentId);
-
-        if (!payment) {
-            Logger.error(`Payment not found for paymentId: ${paymentId} in order ${orderCode}`, loggerCtx);
-            return;
-        }
-
-        // Handle different payment states
-        if (paymentState.status === PaymentStatus.SUCCEEDED) {
-            // Settle the payment
-            if (payment.state === 'Authorized') {
-                Logger.info(`Settling payment ${payment.id} for order ${orderCode}`, loggerCtx);
-                const result = await this.orderService.settlePayment(ctx, payment.id);
-
-                if ('errorCode' in result) {
-                    Logger.error(`Failed to settle payment: ${result.message}`, loggerCtx);
-                } else {
-                    Logger.info(`Payment ${payment.id} settled successfully`, loggerCtx);
-                }
+            // The EmailPlugin needs the request object to send the order confirmation.
+            const ctx = await this.requestContextService.create({ apiType: 'admin', req });
+            let { status } = await this.barionSyncService.sync(ctx, orderCode, paymentId);
+            if (status === 'PENDING') {
+                // The return page may have asked just before the payment completed, and Barion
+                // limits how often we can ask. There may be no other callback, so ask again.
+                await new Promise(resolve => setTimeout(resolve, STATE_QUERY_INTERVAL_MS));
+                ({ status } = await this.barionSyncService.sync(ctx, orderCode, paymentId));
             }
-        } else if (
-            paymentState.status === PaymentStatus.CANCELED ||
-            paymentState.status === PaymentStatus.FAILED ||
-            paymentState.status === PaymentStatus.EXPIRED
-        ) {
-            // Cancel the payment - Note: In Vendure we typically handle this via state machine
-            Logger.info(`Barion payment ${paymentId} was ${paymentState.status}`, loggerCtx);
-            // The order remains with an authorized but unsettled payment
-            // which can be handled by admin or cleaned up later
+            Logger.info(`Barion callback for order ${orderCode}, payment ${paymentId}: ${status}`, loggerCtx);
+        } catch (e) {
+            Logger.error(`Error processing Barion callback: ${String(e)}`, loggerCtx);
         }
     }
 }

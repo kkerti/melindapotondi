@@ -1,12 +1,6 @@
 import gql from 'graphql-tag';
 
-const barionAdminApiExtensions = gql`
-    extend type Query {
-        startPayment(id: ID!): Boolean!
-    }
-`;
-
-const barionShopApiExtensions = gql`
+export const shopApiExtensions = gql`
     type BarionPaymentResult {
         success: Boolean!
         paymentId: String
@@ -14,19 +8,33 @@ const barionShopApiExtensions = gql`
         errorMessage: String
     }
 
+    enum BarionSyncStatus {
+        "The order is paid."
+        SETTLED
+        "Barion has no final result yet. Nothing was changed."
+        PENDING
+        "The payment did not succeed, or it cannot be accepted for this order. Nothing was changed."
+        FAILED
+    }
+
+    type BarionSyncResult {
+        status: BarionSyncStatus!
+        orderCode: String!
+        orderState: String
+        "An explanation which can be shown to the customer, if there is something to explain."
+        message: String
+    }
+
     extend type Mutation {
         """
-        Initiates a Barion payment for the current active order.
-        Returns the gateway URL to redirect the customer to complete payment.
+        Starts a Barion payment for the active order and returns the gateway URL to redirect the
+        customer to. The order stays the active order, in the ArrangingPayment state.
         """
         initiateBarionPayment: BarionPaymentResult!
+        """
+        Asks Barion for the result of a payment, and settles the order if it succeeded.
+        Safe to call repeatedly.
+        """
+        syncBarionPayment(orderCode: String!, paymentId: String!): BarionSyncResult!
     }
-`;
-
-export const adminApiExtensions = gql`
-    ${barionAdminApiExtensions}
-`;
-
-export const shopApiExtensions = gql`
-    ${barionShopApiExtensions}
 `;

@@ -1,39 +1,22 @@
-import {
-    CreatePaymentResult,
-    Injector,
-    LanguageCode,
-    Logger,
-    PaymentMethodHandler,
-    SettlePaymentErrorResult,
-    SettlePaymentResult,
-} from '@vendure/core';
-import { loggerCtx } from './constants';
+import { CreatePaymentResult, Injector, LanguageCode, PaymentMethodHandler } from '@vendure/core';
+
 import { BarionService } from './services/barion.service';
 import { PaymentStatus } from './types';
 
 let barionService: BarionService;
 
 /**
- * Barion payment handler for Vendure
+ * Records a Barion payment which the customer has already completed; `initiateBarionPayment` is
+ * what starts one.
  *
- * This handler integrates with the Barion payment gateway.
- * The flow is:
- * 1. createPayment() is called when the customer adds a payment to their order
- * 2. The storefront then redirects the customer to Barion's payment page
- * 3. After payment, Barion sends a webhook callback
- * 4. settlePayment() is called to finalize the payment
+ * This is the security boundary: anyone can call the shop API's `addPaymentToOrder` with any
+ * metadata, so nothing but the payment id is taken from there and everything is checked with Barion.
  */
 export const barionPaymentHandler = new PaymentMethodHandler({
     code: 'barion',
     description: [
-        {
-            languageCode: LanguageCode.en,
-            value: 'Barion Payment Gateway',
-        },
-        {
-            languageCode: LanguageCode.hu,
-            value: 'Barion Fizetési Kapu',
-        },
+        { languageCode: LanguageCode.en, value: 'Barion Payment Gateway' },
+        { languageCode: LanguageCode.hu, value: 'Barion Fizetési Kapu' },
     ],
     args: {},
 
@@ -42,83 +25,26 @@ export const barionPaymentHandler = new PaymentMethodHandler({
     },
 
     async createPayment(ctx, order, amount, args, metadata): Promise<CreatePaymentResult> {
-        Logger.info(`Creating Barion payment for order ${order.code}, amount: ${amount}`, loggerCtx);
-
-        try {
-            const result = await barionService.startPayment(ctx, order);
-
-            if (!result.success || !result.paymentId || !result.gatewayUrl) {
-                return {
-                    amount,
-                    state: 'Declined' as const,
-                    errorMessage: result.error || 'Failed to create Barion payment',
-                };
-            }
-
-            // Return Authorized state with metadata containing the Barion payment info
-            // The customer will be redirected to gatewayUrl to complete the payment
-            return {
-                amount,
-                state: 'Authorized' as const,
-                transactionId: result.paymentId,
-                metadata: {
-                    gatewayUrl: result.gatewayUrl,
-                },
-            };
-        } catch (error) {
-            Logger.error(`Error creating Barion payment: ${error}`, loggerCtx);
-            return {
-                amount,
-                state: 'Declined' as const,
-                errorMessage: error instanceof Error ? error.message : 'Unknown error',
-            };
+        const payment = await barionService.getPaymentState(metadata.paymentId);
+        if (
+            payment.success &&
+            payment.status === PaymentStatus.SUCCEEDED &&
+            barionService.belongsToOrder(payment, order) &&
+            barionService.coversOrder(payment, order)
+        ) {
+            return { amount, state: 'Settled', transactionId: payment.paymentId };
         }
+        return {
+            amount,
+            state: 'Declined',
+            errorMessage: payment.success
+                ? `Barion payment (${payment.status}) does not cover order ${order.code}`
+                : payment.error,
+        };
     },
 
-    async settlePayment(ctx, order, payment, args): Promise<SettlePaymentResult | SettlePaymentErrorResult> {
-        Logger.info(`Settling Barion payment for order ${order.code}`, loggerCtx);
-
-        const barionPaymentId = payment.transactionId;
-
-        if (!barionPaymentId) {
-            return {
-                success: false as const,
-                errorMessage: 'No Barion payment ID found in payment metadata',
-            };
-        }
-
-        try {
-            const result = await barionService.getPaymentState(barionPaymentId);
-
-            if (!result.success) {
-                return {
-                    success: false as const,
-                    errorMessage: result.error || 'Failed to get Barion payment state',
-                };
-            }
-
-            if (result.status === PaymentStatus.SUCCEEDED) {
-                return {
-                    success: true as const,
-                    metadata: {
-                        barionStatus: result.status,
-                        barionTotal: result.total,
-                        barionCurrency: result.currency,
-                    },
-                };
-            }
-
-            // Payment not yet succeeded
-            return {
-                success: false as const,
-                errorMessage: `Barion payment status is ${result.status}, expected ${PaymentStatus.SUCCEEDED}`,
-            };
-        } catch (error) {
-            Logger.error(`Error settling Barion payment: ${error}`, loggerCtx);
-            return {
-                success: false as const,
-                errorMessage: error instanceof Error ? error.message : 'Unknown error',
-            };
-        }
+    // Required by Vendure, but payments are only ever created as Settled or Declined.
+    settlePayment() {
+        return { success: false, errorMessage: 'Barion payments are settled when they are created' };
     },
 });

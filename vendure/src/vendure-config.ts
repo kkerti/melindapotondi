@@ -175,7 +175,7 @@ export const config: VendureConfig = {
             posKey: process.env.BARION_POS_KEY || '',
             payeeEmail: process.env.BARION_PAYEE_EMAIL || '',
             callbackUrl: process.env.BARION_CALLBACK_URL || 'http://localhost:3000/payments/barion/callback',
-            redirectUrl: process.env.BARION_REDIRECT_URL || 'http://localhost:5173/checkout/barion-return',
+            redirectUrl: process.env.BARION_REDIRECT_URL || 'http://localhost:5174/checkout/barion-return',
             sandbox: process.env.BARION_SANDBOX === 'true',
         }),
         VendureWorkshopPlugin.init(),
