@@ -2,6 +2,7 @@ import * as v from 'valibot';
 import { invalid, redirect } from '@sveltejs/kit';
 import { form, query } from '$app/server';
 import { checkoutSchema } from '#lib/checkout-schema.ts';
+import { TransitionOrderMutation } from '#lib/server/cart.graphql.ts';
 import {
 	CheckoutQuery,
 	InitiateBarionPaymentMutation,
@@ -9,7 +10,7 @@ import {
 } from '#lib/server/checkout.graphql.ts';
 import { findFoxpostPoint, searchFoxpostPoints } from '#lib/server/foxpost.ts';
 import type { AddressPartsFragment } from '#lib/server/gql/graphql.ts';
-import { unlockOrder } from '#lib/server/order-lock.ts';
+import { LOCKED_STATE, unlockOrder } from '#lib/server/order-lock.ts';
 import { errorMessage, hasSession, shop } from '#lib/server/vendure.ts';
 
 const GENERIC_ERROR = 'Valami hiba történt, a fizetés nem indult el. Kérjük, próbáld újra.';
@@ -125,6 +126,13 @@ export const pay = form(checkoutSchema, async (data, issue) => {
 	for (const result of Object.values(prepared)) {
 		if (typeof result === 'object' && 'errorCode' in result) invalid(errorMessage(result));
 	}
+
+	// Starting the payment would do this too, but would not say in Hungarian why it was refused,
+	// e.g. because an item has sold out. A refused order stays editable.
+	const { transitionOrderToState: locked } = await shop(TransitionOrderMutation, {
+		state: LOCKED_STATE
+	});
+	if (locked?.__typename === 'OrderStateTransitionError') invalid(errorMessage(locked));
 
 	const gatewayUrl = await startPayment();
 	if (!gatewayUrl) {

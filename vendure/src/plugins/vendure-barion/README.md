@@ -55,8 +55,9 @@ and update `BARION_CALLBACK_URL` in `vendure/.env` accordingly.
 ### What happens if the tunnel is down
 
 The `Payment/Start` call still succeeds and the customer can pay on Barion's site, but
-the callback is never delivered. The Vendure payment stays `Authorized` (the storefront
-shows the pending screen indefinitely) and the order never settles on its own — it must
+the callback is never delivered. The Vendure payment stays `Authorized` (the storefront's
+return page checks for about a minute, then says that the payment is being processed and a
+confirmation e-mail will follow) and the order never settles on its own — it must
 be settled manually in the Admin UI. Restart the tunnel, then either re-run the flow or
 settle the payment from the admin.
 

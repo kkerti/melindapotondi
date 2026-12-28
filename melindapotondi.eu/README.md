@@ -35,8 +35,9 @@ npm run e2e      # starts its own Vendure (3050, fresh SQLite) and a production 
 npm run e2e:dev  # starts nothing: uses the running dev stack (5174 and 3000), leaves an order in it
 ```
 
-Barion cannot call back to localhost, so the test sends Barion's callback to Vendure itself. If Vendure
-is reachable through a tunnel (`BARION_CALLBACK_URL`), run it with `E2E_BARION_CALLBACK=real` instead.
+Barion cannot call back to localhost, so the test sends Barion's callback to Vendure itself. With
+`e2e:dev` and a tunnel to the dev stack (`BARION_CALLBACK_URL`), Barion's own callback may arrive first.
+The test then skips its own.
 
 **Every payment that is started but not paid reserves fees in the sandbox wallet for 30 minutes.**
 When the wallet is empty, Barion answers `FacilitatorDoesntHaveEnoughMoney` and no payment can start.

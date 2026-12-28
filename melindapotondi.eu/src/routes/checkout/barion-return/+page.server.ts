@@ -14,13 +14,10 @@ export async function load({ url }) {
 	if (state === 'Declined' || state === 'Error') {
 		return { waiting: false, orderCode, message: 'A fizetést elutasították, vagy nem sikerült.' };
 	}
-	if (state === 'unreachable') {
-		return { waiting: false, orderCode, message: 'Nem tudtuk lekérdezni a fizetés állapotát.' };
-	}
 	return { waiting: true, orderCode, message: null };
 }
 
-/** The state of the payment Barion names, or of the order's last one. Undefined if there is none. */
+/** The state of the payment Barion names, or of the order's last one. Undefined if not known yet. */
 async function getPaymentState(orderCode: string, paymentId: string | null) {
 	try {
 		const { orderByCode } = await shop(OrderPaymentsQuery, { code: orderCode });
@@ -28,9 +25,9 @@ async function getPaymentState(orderCode: string, paymentId: string | null) {
 		const payment = payments.find(({ transactionId }) => transactionId === paymentId);
 		return (payment ?? payments.at(-1))?.state;
 	} catch (error) {
-		// Vendure answers with an error while it does not know the order, so that is worth a retry
-		if (error instanceof VendureError) return undefined;
-		console.error('Could not check the payment:', error);
-		return 'unreachable';
+		// Says nothing about the payment, so the page keeps waiting. A VendureError is not worth a log:
+		// Vendure also answers with one while the order is not placed.
+		if (!(error instanceof VendureError)) console.error('Could not check the payment:', error);
+		return undefined;
 	}
 }

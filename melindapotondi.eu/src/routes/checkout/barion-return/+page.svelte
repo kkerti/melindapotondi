@@ -10,6 +10,11 @@
 	let checks = 0;
 	let gaveUp = $state(false);
 
+	const mailto = $derived(
+		'mailto:hello@melindapotondi.eu' +
+			(data.orderCode ? `?subject=${encodeURIComponent(`Rendelés: ${data.orderCode}`)}` : '')
+	);
+
 	$effect(() => {
 		// `data` is replaced by every check, which schedules the next one. Once the payment is
 		// settled, load() redirects to the order page.
@@ -34,8 +39,11 @@
 	{#if !data.waiting}
 		<h1 class="text-4xl">Sikertelen fizetés</h1>
 		<p class="mt-4 text-lg">{data.message}</p>
-		<!-- No preload: loading /checkout unlocks the order -->
-		<a href="/checkout" data-sveltekit-preload-data="false" class="button mt-8">Próbáld újra</a>
+		<p class="mt-4 text-lg">
+			Ha kérdésed van a rendelésedről, írj nekünk:
+			<a href={mailto} class="underline hover:text-clay-dark">hello@melindapotondi.eu</a>
+		</p>
+		<a href="/" class="button mt-8">Vissza a főoldalra</a>
 	{:else if gaveUp}
 		<h1 class="text-4xl">A fizetés feldolgozás alatt</h1>
 		<p class="mt-4 text-lg">

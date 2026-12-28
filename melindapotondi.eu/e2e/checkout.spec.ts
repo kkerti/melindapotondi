@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext } from '@playwright/test';
 
 // Published Barion sandbox test card: https://docs.barion.com/Sandbox
 const CARD = { number: '4444888888885559', expiry: '1230', cvc: '123', name: 'Teszt Elek' };
@@ -9,11 +9,11 @@ const VENDURE = process.env.E2E_TARGET === 'dev' ? 'http://localhost:3000' : 'ht
 /**
  * Stands in for Barion's IPN, the callback that makes Vendure settle the payment: Barion cannot
  * reach localhost. Sends the same request to the same endpoint. Vendure still asks Barion itself
- * whether the payment succeeded. Not needed when Vendure is reachable through a tunnel.
+ * whether the payment succeeded.
  */
-async function sendBarionCallback(page: Page) {
-	const params = new URL(page.url()).searchParams;
-	const response = await page.request.post(`${VENDURE}/payments/barion/callback`, {
+async function sendBarionCallback(request: APIRequestContext, returnUrl: URL) {
+	const params = returnUrl.searchParams;
+	const response = await request.post(`${VENDURE}/payments/barion/callback`, {
 		params: { orderCode: params.get('orderCode')! },
 		form: { PaymentId: params.get('paymentId')! }
 	});
@@ -64,11 +64,14 @@ test('buy a product and pay with Barion', async ({ page }) => {
 	await page.locator('#CardHolderName').fill(CARD.name);
 	await page.locator('#StartGuestPayment').click();
 
-	// Back in the shop. The return page waits until Vendure has settled the payment.
-	// With a tunnel Barion's callback usually arrives first, and the return page redirects at once.
-	if (process.env.E2E_BARION_CALLBACK !== 'real') {
-		await page.waitForURL((url) => url.pathname === '/checkout/barion-return', { timeout: 60_000 });
-		await sendBarionCallback(page);
+	// Back in the shop. The return page waits until Vendure has settled the payment. If Barion could
+	// call Vendure itself, through a tunnel, that may have happened already.
+	await page.waitForURL(/^http:\/\/localhost:\d+\/(checkout\/barion-return|order\/)/, {
+		timeout: 60_000
+	});
+	const returnUrl = new URL(page.url());
+	if (returnUrl.pathname === '/checkout/barion-return') {
+		await sendBarionCallback(page.request, returnUrl);
 	}
 
 	await page.waitForURL('/order/*', { timeout: 60_000 });
