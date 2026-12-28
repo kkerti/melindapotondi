@@ -14,12 +14,14 @@
 		"prepare": "svelte-kit sync || echo ''",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
-		"codegen": "graphql-codegen --config codegen.ts"
+		"codegen": "graphql-codegen --config codegen.ts",
+		"e2e": "playwright test"
 	},
 	"devDependencies": {
 		"@graphql-codegen/cli": "^8.0.0",
 		"@graphql-codegen/client-preset": "^7.0.1",
 		"@graphql-typed-document-node/core": "^3.3.0",
+		"@playwright/test": "^1.66.1",
 		"@sveltejs/adapter-node": "^6.0.2",
 		"@sveltejs/enhanced-img": "^1.0.1",
 		"@sveltejs/kit": "^3.2.0",

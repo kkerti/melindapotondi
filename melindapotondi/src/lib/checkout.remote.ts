@@ -136,7 +136,7 @@ export const pay = form(checkoutSchema, async (data, issue) => {
 		await unlockOrder();
 		invalid(GENERIC_ERROR);
 	}
-	redirect(303, gatewayUrl);
+	redirect(303, gatewayUrl, { external: true });
 });
 
 /** The Barion page to send the customer to, or null when the payment could not be started. */
