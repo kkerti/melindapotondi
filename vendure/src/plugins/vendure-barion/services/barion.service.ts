@@ -41,10 +41,13 @@ export interface PaymentStateError {
     notFound: boolean;
 }
 
-const REQUEST_TIMEOUT_MS = 10_000;
+const START_TIMEOUT_MS = 10_000;
+
+/** Short, because Barion waits at most 15 seconds for an answer to its callback. */
+const STATE_TIMEOUT_MS = 5_000;
 
 /** Barion answers 429 when the same payment is queried more than once within 5 seconds. */
-export const STATE_QUERY_INTERVAL_MS = 5_500;
+const STATE_QUERY_INTERVAL_MS = 5_500;
 
 /** Converts Vendure's minor units. Barion rejects fractions of a forint. */
 function toBarionAmount(amount: number, currencyCode: string): number {
@@ -134,7 +137,7 @@ export class BarionService {
                     'x-pos-key': this.options.posKey
                 },
                 body: JSON.stringify(request),
-                signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+                signal: AbortSignal.timeout(START_TIMEOUT_MS),
             });
 
             const data = await response.json();
@@ -179,7 +182,7 @@ export class BarionService {
         try {
             const response = await fetch(`${this.apiBaseUrl}/v4/payment/${paymentId}/paymentstate`, {
                 headers: { 'x-pos-key': this.options.posKey },
-                signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+                signal: AbortSignal.timeout(STATE_TIMEOUT_MS),
             });
             const data = await response.json();
 

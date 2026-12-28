@@ -4,7 +4,6 @@ import { Request, Response } from 'express';
 
 import { loggerCtx } from '../constants';
 import { BarionSyncService } from '../services/barion-sync.service';
-import { STATE_QUERY_INTERVAL_MS } from '../services/barion.service';
 
 /**
  * Receives Barion's server-to-server callback, sent whenever the state of a payment changes.
@@ -20,32 +19,27 @@ export class BarionCallbackController {
 
     @Post('callback')
     async handleCallback(
-        @Query('orderCode') orderCode: string | undefined,
-        @Body() body: { PaymentId?: string } | undefined,
+        @Query('orderCode') orderCode: unknown,
+        @Body() body: { PaymentId?: unknown } | undefined,
         @Req() req: Request,
         @Res() res: Response,
     ): Promise<void> {
-        // Barion requires a 200 response within 15 seconds, so respond first.
-        res.status(200).send('OK');
-
         const paymentId = body?.PaymentId;
-        if (!orderCode || !paymentId) {
+        if (typeof orderCode !== 'string' || typeof paymentId !== 'string') {
             Logger.warn('Barion callback received without an orderCode or PaymentId', loggerCtx);
+            res.status(400).send('orderCode and PaymentId are required');
             return;
         }
         try {
             // The EmailPlugin needs the request object to send the order confirmation.
             const ctx = await this.requestContextService.create({ apiType: 'admin', req });
-            let { status } = await this.barionSyncService.sync(ctx, orderCode, paymentId);
-            if (status === 'PENDING') {
-                // The return page may have asked just before the payment completed, and Barion
-                // limits how often we can ask. There may be no other callback, so ask again.
-                await new Promise(resolve => setTimeout(resolve, STATE_QUERY_INTERVAL_MS));
-                ({ status } = await this.barionSyncService.sync(ctx, orderCode, paymentId));
-            }
+            const { status } = await this.barionSyncService.sync(ctx, orderCode, paymentId);
             Logger.info(`Barion callback for order ${orderCode}, payment ${paymentId}: ${status}`, loggerCtx);
+            // Barion repeats the callback until it gets a 200, so only send that for a final result.
+            res.status(status === 'PENDING' ? 503 : 200).send(status);
         } catch (e) {
             Logger.error(`Error processing Barion callback: ${String(e)}`, loggerCtx);
+            res.status(500).send('ERROR');
         }
     }
 }

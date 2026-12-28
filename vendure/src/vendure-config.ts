@@ -1,5 +1,4 @@
 import {
-    dummyPaymentHandler,
     LanguageCode,
     DefaultJobQueuePlugin,
     DefaultSchedulerPlugin,
@@ -106,7 +105,8 @@ export const config: VendureConfig = {
         password: process.env.DB_PASSWORD,
     },
     paymentOptions: {
-        paymentMethodHandlers: [dummyPaymentHandler],
+        // The Barion plugin adds its handler.
+        paymentMethodHandlers: [],
     },
     // When adding or altering custom field definitions, the database will
     // need to be updated. See the "Migrations" section in README.md.

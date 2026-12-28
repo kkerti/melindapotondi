@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import {
+    assertFound,
     isGraphQlErrorResult,
     Logger,
     Order,
@@ -7,6 +8,7 @@ import {
     RequestContext,
     TransactionalConnection,
 } from '@vendure/core';
+import { AsyncLocalStorage } from 'async_hooks';
 
 import { loggerCtx } from '../constants';
 import { PaymentStatus } from '../types';
@@ -22,12 +24,31 @@ export interface BarionSyncResult {
 const PAID_BUT_NOT_ACCEPTED =
     'A fizetés megérkezett, de a rendeléshez nem tudtuk hozzárendelni. Kérjük, ne fizess újra, hanem vedd fel velünk a kapcsolatot.';
 
-/** Vendure refused to settle the order. Thrown to roll back the transaction. */
+/** A succeeded payment cannot be accepted. Thrown to roll back the transaction. */
 class SettlementRefusedError extends Error {}
+
+const settlingPayment = new AsyncLocalStorage<BarionPaymentState>();
+
+/**
+ * The payment which BarionSyncService is adding to an order right now, for the payment handler.
+ * Undefined when the handler was called in any other way, like the public `addPaymentToOrder`.
+ */
+export function getSettlingPayment(): BarionPaymentState | undefined {
+    return settlingPayment.getStore();
+}
+
+export function isRefused(order: Order, paymentId: string): boolean {
+    return refusedPaymentIds(order).includes(paymentId);
+}
+
+function refusedPaymentIds(order: Order): string[] {
+    return (order.customFields as { barionRefusedPaymentIds?: string[] | null }).barionRefusedPaymentIds ?? [];
+}
 
 /**
  * Brings an order in line with the state of its Barion payment. Both the storefront's return page
- * and Barion's callback end up here, in any order and possibly at the same time.
+ * and Barion's callback end up here, in any order and possibly at the same time. This is the only
+ * way to settle a Barion payment, so the lock per order covers every settlement.
  */
 @Injectable()
 export class BarionSyncService {
@@ -43,8 +64,7 @@ export class BarionSyncService {
         // Barion accepts ids with and without hyphens, but returns them like this.
         const paymentId = rawPaymentId.replace(/-/g, '').toLowerCase();
         return this.withOrderLock(orderCode, async () => {
-            // Ask before opening the transaction, so that it never waits for Barion. The payment
-            // handler asks again, but gets this recent answer.
+            // Ask before opening the transaction, so that it never waits for Barion.
             const payment = await this.barionService.getPaymentState(paymentId);
             try {
                 return await this.connection.withTransaction(ctx, txCtx =>
@@ -52,9 +72,9 @@ export class BarionSyncService {
                 );
             } catch (e) {
                 if (e instanceof SettlementRefusedError) {
-                    this.logManualRefund(orderCode, paymentId, e.message);
-                    const order = await this.orderService.findOneByCode(ctx, orderCode, []);
-                    return { status: 'FAILED', orderCode, orderState: order?.state, message: PAID_BUT_NOT_ACCEPTED };
+                    // With the outer ctx, because the transaction was rolled back.
+                    const order = await this.refuse(ctx, orderCode, paymentId, e.message);
+                    return { status: 'FAILED', orderCode, orderState: order.state, message: PAID_BUT_NOT_ACCEPTED };
                 }
                 throw e;
             }
@@ -80,10 +100,13 @@ export class BarionSyncService {
         const belongsToOrder = payment.success && this.barionService.belongsToOrder(payment, order);
 
         if (settledPayments.length) {
-            if (belongsToOrder && payment.status === PaymentStatus.SUCCEEDED) {
-                this.logManualRefund(orderCode, paymentId, 'the order was already paid with another payment');
+            if (belongsToOrder && payment.status === PaymentStatus.SUCCEEDED && !isRefused(order, paymentId)) {
+                await this.refuse(ctx, orderCode, paymentId, 'the order was already paid with another payment');
             }
             return { ...result, status: 'SETTLED' };
+        }
+        if (isRefused(order, paymentId)) {
+            return { ...result, status: 'FAILED', message: PAID_BUT_NOT_ACCEPTED };
         }
         if (!payment.success && !payment.notFound) {
             // Barion could not be asked, so the customer may well have paid.
@@ -115,16 +138,25 @@ export class BarionSyncService {
             assertAccepted(await this.orderService.transitionToState(ctx, order.id, 'ArrangingPayment'));
         }
         const paidOrder = assertAccepted(
-            await this.orderService.addPaymentToOrder(ctx, order.id, { method: 'barion', metadata: { paymentId } }),
+            await settlingPayment.run(payment, () =>
+                this.orderService.addPaymentToOrder(ctx, order.id, { method: 'barion', metadata: {} }),
+            ),
         );
         return { status: 'SETTLED', orderCode, orderState: paidOrder.state };
     }
 
-    private logManualRefund(orderCode: string, paymentId: string, reason: string) {
+    /** Makes sure that the payment is never accepted later, then asks for a refund. */
+    private async refuse(ctx: RequestContext, orderCode: string, paymentId: string, reason: string): Promise<Order> {
+        const order = await assertFound(this.orderService.findOneByCode(ctx, orderCode, []));
+        // Updates this one column only, so that it cannot overwrite a simultaneous cart change.
+        await this.connection.getRepository(ctx, Order).update(order.id, {
+            customFields: { barionRefusedPaymentIds: [...refusedPaymentIds(order), paymentId] },
+        });
         Logger.error(
             `MANUAL REFUND NEEDED: Barion payment ${paymentId} for order ${orderCode} succeeded but was not settled: ${reason}`,
             loggerCtx,
         );
+        return order;
     }
 
     /** Runs the work after any earlier work for the same order has finished. */

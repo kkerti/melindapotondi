@@ -18,17 +18,19 @@ Integrates the [Barion](https://www.barion.com/) payment gateway with Vendure.
      cart again, transition the order back to `AddingItems`.
 4. Barion also calls `callbackUrl` (`POST /payments/barion/callback`), which runs the same sync.
    This settles the order of a customer who pays and closes the browser. The two can arrive in any
-   order.
+   order. It answers 200 only for a final result, and otherwise 5xx so that Barion calls again.
 
-The payment handler checks everything with Barion again before it accepts a payment, because the
-shop API's `addPaymentToOrder` is public: the payment must have succeeded, belong to the order, and
-match its total and currency.
+The sync is the only way to settle a payment: the payment must have succeeded, belong to the order,
+and match its total and currency. The shop API's public `addPaymentToOrder` is always declined for
+`barion`. The lock which prevents settling an order twice lives in memory, so it does not protect
+against two server instances syncing the same order at the same moment.
 
 ### Manual refunds
 
 If a payment succeeds but cannot be accepted (the cart was changed in the meantime, or the order was
 already paid with another payment) the order is left alone and the server logs an error starting with
-`MANUAL REFUND NEEDED`. Refund the customer in Barion.
+`MANUAL REFUND NEEDED`. Refund the customer in Barion. The payment's id is kept in the order's
+internal `barionRefusedPaymentIds` custom field, and it is never accepted for the order again.
 
 ## Configuration
 

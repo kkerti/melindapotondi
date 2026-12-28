@@ -15,6 +15,15 @@ import { BarionCallbackController } from './api/barion-callback.controller';
     configuration: config => {
         // Register the Barion payment handler
         config.paymentOptions.paymentMethodHandlers.push(barionPaymentHandler);
+        // Succeeded payments which were refused for the order. They have to be refunded by hand,
+        // and Barion reports them as succeeded even after that, so they must never be accepted.
+        config.customFields.Order = (config.customFields.Order ?? []).concat({
+            name: 'barionRefusedPaymentIds',
+            type: 'string',
+            list: true,
+            nullable: true,
+            internal: true,
+        });
         return config;
     },
     controllers: [BarionCallbackController],
