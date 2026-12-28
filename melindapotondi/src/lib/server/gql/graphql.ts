@@ -80,6 +80,7 @@ export type ErrorCode =
 export type UpdateOrderCustomFieldsInput = {
   foxpostPlaceId?: string | null | undefined;
   foxpostPointAddress?: string | null | undefined;
+  foxpostPointData?: string | null | undefined;
   foxpostPointName?: string | null | undefined;
 };
 
@@ -131,14 +132,33 @@ export type TransitionOrderMutation = { transitionOrderToState:
 export type CategoriesQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type CategoriesQuery = { collections: { items: Array<{ id: string, name: string, slug: string, featuredAsset: { preview: string } | null, productVariants: { items: Array<{ id: string, priceWithTax: number, product: { id: string, name: string, slug: string, featuredAsset: { preview: string } | null } }> } }> } };
+export type CategoriesQuery = { collections: { items: Array<{ id: string, name: string, slug: string, featuredAsset: { preview: string } | null }> } };
+
+export type CategoryQueryVariables = Exact<{
+  slug: string;
+}>;
+
+
+export type CategoryQuery = { collection: { id: string, name: string, slug: string, description: string, parent: { id: string } | null } | null };
+
+export type CategoryProductsQueryVariables = Exact<{
+  slug: string;
+  skip: number;
+  take: number;
+}>;
+
+
+export type CategoryProductsQuery = { search: { totalItems: number, items: Array<{ productId: string, productName: string, slug: string, productAsset: { preview: string } | null, priceWithTax:
+        | { min: number, max: number }
+        | { value: number }
+       }> } };
 
 export type ProductQueryVariables = Exact<{
   slug: string;
 }>;
 
 
-export type ProductQuery = { product: { id: string, name: string, slug: string, description: string, featuredAsset: { id: string, preview: string } | null, assets: Array<{ id: string, preview: string }>, variants: Array<{ id: string, name: string, priceWithTax: number, stockLevel: string, options: Array<{ id: string, name: string }> }> } | null };
+export type ProductQuery = { product: { id: string, name: string, slug: string, description: string, collections: Array<{ id: string, name: string, slug: string }>, featuredAsset: { id: string, preview: string } | null, assets: Array<{ id: string, preview: string }>, variants: Array<{ id: string, name: string, priceWithTax: number, stockLevel: string, options: Array<{ id: string, name: string }> }> } | null };
 
 export type CheckoutQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -315,24 +335,49 @@ export const CategoriesDocument = new TypedDocumentString(`
       featuredAsset {
         preview
       }
-      productVariants(options: { take: 100 }) {
-        items {
-          id
-          priceWithTax
-          product {
-            id
-            name
-            slug
-            featuredAsset {
-              preview
-            }
-          }
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<CategoriesQuery, CategoriesQueryVariables>;
+export const CategoryDocument = new TypedDocumentString(`
+    query Category($slug: String!) {
+  collection(slug: $slug) {
+    id
+    name
+    slug
+    description
+    parent {
+      id
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<CategoryQuery, CategoryQueryVariables>;
+export const CategoryProductsDocument = new TypedDocumentString(`
+    query CategoryProducts($slug: String!, $skip: Int!, $take: Int!) {
+  search(
+    input: { collectionSlug: $slug, groupByProduct: true, skip: $skip, take: $take }
+  ) {
+    totalItems
+    items {
+      productId
+      productName
+      slug
+      productAsset {
+        preview
+      }
+      priceWithTax {
+        ... on PriceRange {
+          min
+          max
+        }
+        ... on SinglePrice {
+          value
         }
       }
     }
   }
 }
-    `) as unknown as TypedDocumentString<CategoriesQuery, CategoriesQueryVariables>;
+    `) as unknown as TypedDocumentString<CategoryProductsQuery, CategoryProductsQueryVariables>;
 export const ProductDocument = new TypedDocumentString(`
     query Product($slug: String!) {
   product(slug: $slug) {
@@ -340,6 +385,11 @@ export const ProductDocument = new TypedDocumentString(`
     name
     slug
     description
+    collections {
+      id
+      name
+      slug
+    }
     featuredAsset {
       id
       preview

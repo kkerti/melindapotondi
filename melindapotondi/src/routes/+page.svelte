@@ -24,7 +24,7 @@
 
 <nav aria-label="Kategóriák" class="mt-10 grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4">
 	{#each categories as category (category.id)}
-		<a href="#{category.slug}" class="group">
+		<a href="/category/{category.slug}" class="group">
 			<div class="aspect-square overflow-hidden rounded-3xl bg-sand">
 				{#if category.image}
 					<Photo
@@ -44,8 +44,17 @@
 </nav>
 
 {#each categories as category (category.id)}
-	<section id={category.slug} class="scroll-mt-24 pt-16">
-		<h2 class="text-3xl sm:text-4xl">{category.name}</h2>
+	<section class="pt-16">
+		<div class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
+			<h2 class="text-3xl sm:text-4xl">{category.name}</h2>
+			<a
+				href="/category/{category.slug}"
+				aria-label="Összes megtekintése: {category.name}"
+				class="underline hover:text-clay-dark"
+			>
+				Összes megtekintése
+			</a>
+		</div>
 		<div class="mt-6 grid grid-cols-2 gap-x-4 gap-y-10 sm:gap-x-6 lg:grid-cols-3">
 			{#each category.products as product (product.id)}
 				<ProductCard {product} />

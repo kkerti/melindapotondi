@@ -10,18 +10,44 @@ export const CategoriesQuery = graphql(`
 				featuredAsset {
 					preview
 				}
-				productVariants(options: { take: 100 }) {
-					items {
-						id
-						priceWithTax
-						product {
-							id
-							name
-							slug
-							featuredAsset {
-								preview
-							}
-						}
+			}
+		}
+	}
+`);
+
+export const CategoryQuery = graphql(`
+	query Category($slug: String!) {
+		collection(slug: $slug) {
+			id
+			name
+			slug
+			description
+			parent {
+				id
+			}
+		}
+	}
+`);
+
+/** Search is the only query that pages through products; a collection itself lists variants. */
+export const CategoryProductsQuery = graphql(`
+	query CategoryProducts($slug: String!, $skip: Int!, $take: Int!) {
+		search(input: { collectionSlug: $slug, groupByProduct: true, skip: $skip, take: $take }) {
+			totalItems
+			items {
+				productId
+				productName
+				slug
+				productAsset {
+					preview
+				}
+				priceWithTax {
+					... on PriceRange {
+						min
+						max
+					}
+					... on SinglePrice {
+						value
 					}
 				}
 			}
@@ -36,6 +62,11 @@ export const ProductQuery = graphql(`
 			name
 			slug
 			description
+			collections {
+				id
+				name
+				slug
+			}
 			featuredAsset {
 				id
 				preview

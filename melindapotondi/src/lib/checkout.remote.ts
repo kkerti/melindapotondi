@@ -121,7 +121,8 @@ export const pay = form(checkoutSchema, async (data, issue) => {
 		customFields: {
 			foxpostPlaceId: point?.id ?? null,
 			foxpostPointName: point?.name ?? null,
-			foxpostPointAddress: point?.address ?? null
+			foxpostPointAddress: point?.address ?? null,
+			foxpostPointData: point?.data ?? null
 		}
 	});
 	for (const result of Object.values(prepared)) {

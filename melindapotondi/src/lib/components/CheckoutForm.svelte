@@ -244,6 +244,13 @@
 		<button class="button mt-6 w-full" disabled={!!pay.pending}>
 			{pay.pending ? 'Egy pillanat…' : 'Fizetés Barionnal'}
 		</button>
+		<!-- New tab: the form is only saved when it is submitted -->
+		<p class="mt-3 text-sm">
+			A fizetéssel elfogadod az
+			<a href="/aszf" target="_blank" class="underline hover:text-clay-dark">Általános Szerződési Feltételeket</a>,
+			és tudomásul veszed az
+			<a href="/adatkezeles" target="_blank" class="underline hover:text-clay-dark">Adatkezelési tájékoztatót</a>.
+		</p>
 		<div aria-live="polite">
 			{#if failed}
 				<p class="mt-2 text-clay-dark">Valami hiba történt. Kérjük, próbáld újra.</p>

@@ -13,6 +13,16 @@
 	<title>{product.name} | Melinda Potondi</title>
 </svelte:head>
 
+{#if product.category}
+	<nav aria-label="Morzsamenü" class="mb-6 text-muted">
+		<a href="/" class="underline hover:text-clay-dark">Főoldal</a> /
+		<a href="/category/{product.category.slug}" class="underline hover:text-clay-dark">
+			{product.category.name}
+		</a>
+		/ {product.name}
+	</nav>
+{/if}
+
 {#key product.id}
 	<div class="grid gap-8 md:grid-cols-2 md:gap-12">
 		<!-- min-w-0: let the swiper shrink inside the grid column -->

@@ -12,7 +12,7 @@
 	<h1 class="text-4xl">{notFound ? 'Ezt az oldalt nem találjuk' : 'Valami hiba történt'}</h1>
 	<p class="mt-4 text-muted">
 		{notFound
-			? 'Lehet, hogy a termék már elfogyott, vagy megváltozott a címe.'
+			? 'Lehet, hogy megváltozott a címe, vagy a termék már elfogyott.'
 			: 'Kérjük, próbáld újra egy kicsit később.'}
 	</p>
 	<a href="/" class="button mt-8">Vissza a főoldalra</a>

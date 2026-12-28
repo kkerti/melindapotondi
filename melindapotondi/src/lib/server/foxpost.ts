@@ -5,8 +5,16 @@ const MAX_RESULTS = 20;
 
 export type FoxpostPoint = { id: string; name: string; address: string };
 
-type IndexedPoint = FoxpostPoint & { zip: number; lat: number; lng: number; searchText: string };
+type IndexedPoint = FoxpostPoint & {
+	zip: number;
+	lat: number;
+	lng: number;
+	searchText: string;
+	/** The whole feed row as JSON */
+	data: string;
+};
 
+/** The part of a feed row that is used here */
 type FeedPoint = {
 	place_id: number;
 	name: string;
@@ -34,7 +42,8 @@ async function loadPoints(): Promise<IndexedPoint[]> {
 		zip: Number(point.zip),
 		lat: point.geolat,
 		lng: point.geolng,
-		searchText: normalize(`${point.address} ${point.name}`)
+		searchText: normalize(`${point.address} ${point.name}`),
+		data: JSON.stringify(point)
 	}));
 }
 
@@ -58,9 +67,10 @@ function publicPoint({ id, name, address }: IndexedPoint): FoxpostPoint {
 	return { id, name, address };
 }
 
+/** One point, with its whole feed row as JSON in `data`: that is saved with the order. */
 export async function findFoxpostPoint(id: string) {
 	const point = (await getPoints()).find((point) => point.id === id);
-	return point && publicPoint(point);
+	return point && { ...publicPoint(point), data: point.data };
 }
 
 /** A postal code gives the nearest points, anything else is matched against name and address. */

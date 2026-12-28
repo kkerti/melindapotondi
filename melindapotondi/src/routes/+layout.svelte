@@ -29,6 +29,10 @@
 			<a class="underline hover:text-clay-dark" href="mailto:hello@melindapotondi.eu">
 				hello@melindapotondi.eu
 			</a>
+			<nav aria-label="Jogi információk" class="mt-4 flex flex-wrap gap-x-6 gap-y-2">
+				<a class="underline hover:text-clay-dark" href="/aszf">Általános Szerződési Feltételek</a>
+				<a class="underline hover:text-clay-dark" href="/adatkezeles">Adatkezelési tájékoztató</a>
+			</nav>
 		</div>
 	</footer>
 </div>
