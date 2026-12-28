@@ -12,7 +12,7 @@ import { AsyncLocalStorage } from 'async_hooks';
 
 import { loggerCtx } from '../constants';
 import { PaymentStatus } from '../types';
-import { BarionPaymentState, BarionService, PaymentStateError } from './barion.service';
+import { BarionPaymentState, BarionService, normalizePaymentId, PaymentStateError } from './barion.service';
 
 export interface BarionSyncResult {
     status: 'SETTLED' | 'PENDING' | 'FAILED';
@@ -25,7 +25,7 @@ export interface BarionSyncResult {
 const PAID_BUT_NOT_ACCEPTED =
     'A fizetés megérkezett, de a rendeléshez nem tudtuk hozzárendelni. Kérjük, ne fizess újra, hanem vedd fel velünk a kapcsolatot.';
 
-/** A succeeded payment cannot be accepted. Thrown to roll back the transaction. */
+/** The payment is not for what the order costs, so it can never be accepted. Rolls back the transaction. */
 class SettlementRefusedError extends Error {}
 
 const settlingPayment = new AsyncLocalStorage<BarionPaymentState>();
@@ -62,8 +62,7 @@ export class BarionSyncService {
     ) {}
 
     async sync(ctx: RequestContext, orderCode: string, rawPaymentId: string): Promise<BarionSyncResult> {
-        // Barion accepts ids with and without hyphens, but returns them like this.
-        const paymentId = rawPaymentId.replace(/-/g, '').toLowerCase();
+        const paymentId = normalizePaymentId(rawPaymentId);
         return this.withOrderLock(orderCode, async () => {
             // Ask before opening the transaction, so that it never waits for Barion.
             const payment = await this.barionService.getPaymentState(paymentId);
@@ -85,6 +84,11 @@ export class BarionSyncService {
                         message: PAID_BUT_NOT_ACCEPTED,
                     };
                 }
+                // Nothing was changed, so the next attempt can still settle the order.
+                Logger.error(
+                    `Could not sync Barion payment ${paymentId} (${barionStatus}) for order ${orderCode}: ${String(e)}`,
+                    loggerCtx,
+                );
                 throw e;
             }
         });
@@ -151,6 +155,10 @@ export class BarionSyncService {
                 this.orderService.addPaymentToOrder(ctx, order.id, { method: 'barion', metadata: {} }),
             ),
         );
+        if (paidOrder.state !== 'PaymentSettled') {
+            // The customer unlocked the order while the payment was being added.
+            throw new Error(`The order is ${paidOrder.state} after adding the payment`);
+        }
         return { status: 'SETTLED', orderCode, orderState: paidOrder.state };
     }
 
@@ -185,12 +193,13 @@ export class BarionSyncService {
 
 type OrderResult = Awaited<ReturnType<OrderService['transitionToState'] | OrderService['addPaymentToOrder']>>;
 
+/** Throws a plain error for a retry: the order may just have been in the wrong state for a moment. */
 function assertAccepted(result: OrderResult): Order {
     if (!isGraphQlErrorResult(result)) {
         return result;
     }
     if ('transitionError' in result) {
-        throw new SettlementRefusedError(result.transitionError);
+        throw new Error(result.transitionError);
     }
-    throw new SettlementRefusedError('paymentErrorMessage' in result ? result.paymentErrorMessage : result.message);
+    throw new Error('paymentErrorMessage' in result ? result.paymentErrorMessage : result.message);
 }

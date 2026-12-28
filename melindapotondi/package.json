@@ -15,7 +15,8 @@
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
 		"codegen": "graphql-codegen --config codegen.ts",
-		"e2e": "playwright test"
+		"e2e": "playwright test",
+		"e2e:dev": "E2E_TARGET=dev playwright test"
 	},
 	"devDependencies": {
 		"@graphql-codegen/cli": "^8.0.0",

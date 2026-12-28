@@ -34,6 +34,11 @@ already paid with another payment) the order is left alone and the server logs a
 `MANUAL REFUND NEEDED`. Refund the customer in Barion. The payment's id is kept in the order's
 internal `barionRefusedPaymentIds` custom field, and it is never accepted for the order again.
 
+If Vendure cannot settle a matching payment, for example because the order is out of stock or was
+unlocked at that moment, the sync fails with an error and changes nothing, so that it can be tried
+again. The server logs `Could not sync Barion payment` with the status `(Succeeded)`; if that keeps
+appearing for an order, the customer has paid and needs help.
+
 ## Configuration
 
 The plugin is initialized in `vendure-config.ts` from environment variables:

@@ -49,6 +49,11 @@ const STATE_TIMEOUT_MS = 5_000;
 /** Barion answers 429 when the same payment is queried more than once within 5 seconds. */
 const STATE_QUERY_INTERVAL_MS = 5_500;
 
+/** Payment ids are valid with and without hyphens, in any case. This is the form we store and compare. */
+export function normalizePaymentId(paymentId: string): string {
+    return paymentId.replace(/-/g, '').toLowerCase();
+}
+
 /** Converts Vendure's minor units. Barion rejects fractions of a forint. */
 function toBarionAmount(amount: number, currencyCode: string): number {
     return currencyCode === 'HUF' ? Math.round(amount / 100) : amount / 100;
@@ -190,7 +195,7 @@ export class BarionService {
                 Logger.info(`Barion payment ${paymentId} status: ${data.Status}`, loggerCtx);
                 const state: BarionPaymentState = {
                     success: true,
-                    paymentId: data.PaymentId,
+                    paymentId: normalizePaymentId(data.PaymentId),
                     status: data.Status,
                     paymentRequestId: data.PaymentRequestId,
                     total: data.Total,

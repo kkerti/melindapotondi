@@ -1,54 +1,55 @@
-[text](../../webapps/apps/vendure/update-vendure.js)# sv
+# Melinda Potondi storefront
 
-Everything you need to build a Svelte project, powered by [`sv`](https://github.com/sveltejs/cli).
+The Hungarian web shop for Melinda Potondi's ceramics: catalogue, cart, checkout with Foxpost or home
+delivery, and Barion payment. SvelteKit with remote functions and Tailwind, on top of the Vendure
+server in `../vendure`. Only the SvelteKit server talks to Vendure, never the browser.
 
-## Creating a project
+## Environment variables
 
-If you're seeing this, you've probably already done this step. Congrats!
+| Name | Meaning |
+|---|---|
+| `VENDURE_SHOP_API_URL` | Vendure's shop API. Default: `http://localhost:3000/shop-api` |
 
-```sh
-# create a new project
-npx sv create my-app
-```
+For development, copy `.env.example` to `.env` if you need another value.
 
-To recreate this project with the same configuration:
+## Development
 
-```sh
-# recreate this project
-npx sv@1.12.1 create --template minimal --types ts --add tailwindcss="plugins:none" enhanced-img sveltekit-adapter="adapter:node" ai-tools="ide:claude-code+delivery:plugin+optInSkills:none" experimental="features:async,remoteFunctions" --install npm ./
-```
-
-## Adding features
-
-Add features to your project with `sv add`:
+Start Vendure on port 3000 first (see `../vendure/README.md`), then:
 
 ```sh
-npx sv add
+npm install
+npm run dev      # http://localhost:5174
+npm run check    # types
+npm run codegen  # after changing a query or the Vendure schema; needs Vendure on port 3000
 ```
 
-For example, to add Tailwind CSS:
+The port is fixed, because Barion sends customers back to it. `codegen` writes
+`src/lib/server/gql/`, which is committed.
+
+## End-to-end test
+
+One Playwright test buys a product and pays in the Barion sandbox. It needs Google Chrome.
 
 ```sh
-npx sv add tailwindcss
+npm run e2e      # starts its own Vendure (3050, fresh SQLite) and a production build (5175)
+npm run e2e:dev  # starts nothing: uses the running dev stack (5174 and 3000), leaves an order in it
 ```
 
-## Developing
+**Every payment that is started but not paid reserves fees in the sandbox wallet for 30 minutes.**
+When the wallet is empty, Barion answers `FacilitatorDoesntHaveEnoughMoney` and no payment can start.
+So do not run a failing test again and again: read the trace in `test-results/` first.
 
-Once you've created a project and installed dependencies with `npm install` (or `pnpm install` or `yarn`), start a development server:
-
-```sh
-npm run dev
-
-# or start the server and open the app in a new browser tab
-npm run dev -- --open
-```
-
-## Building
-
-To create a production version of your app:
+## Deployment
 
 ```sh
 npm run build
+PORT=3001 ORIGIN=https://shop.example.com VENDURE_SHOP_API_URL=http://localhost:3000/shop-api node build
 ```
 
-You can preview the production build with `npm run preview`.
+- `ORIGIN`: the public address of the shop. Set it behind a proxy, otherwise SvelteKit can refuse form
+  posts (cart, checkout) as cross-site.
+- `PORT`: 3000 by default, which is also Vendure's port. `HOST` is `0.0.0.0` by default.
+- `VENDURE_SHOP_API_URL`: read when the server starts, so one build works everywhere.
+- Serve the shop over HTTPS: its cookies are `Secure` in production.
+- In Vendure, set `BARION_REDIRECT_URL` to `<ORIGIN>/checkout/barion-return`.
+- Deploy Vendure first when its schema has changed.

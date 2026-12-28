@@ -49,7 +49,7 @@ test('buy a product and pay with Barion', async ({ page }) => {
 	await page.locator('#StartGuestPayment').click();
 
 	// Back in the shop, through /checkout/barion-return
-	await page.waitForURL(/localhost:5175\/order\/\w+$/, { timeout: 60_000 });
+	await page.waitForURL('/order/*', { timeout: 60_000 });
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Köszönjük a rendelésed!');
 	const order = page.getByRole('main');
 	await expect(order).toContainText('Kifizetve');
