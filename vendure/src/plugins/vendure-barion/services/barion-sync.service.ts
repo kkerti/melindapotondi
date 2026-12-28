@@ -10,7 +10,7 @@ import {
 
 import { loggerCtx } from '../constants';
 import { PaymentStatus } from '../types';
-import { BarionService } from './barion.service';
+import { BarionPaymentState, BarionService, PaymentStateError } from './barion.service';
 
 export interface BarionSyncResult {
     status: 'SETTLED' | 'PENDING' | 'FAILED';
@@ -43,9 +43,12 @@ export class BarionSyncService {
         // Barion accepts ids with and without hyphens, but returns them like this.
         const paymentId = rawPaymentId.replace(/-/g, '').toLowerCase();
         return this.withOrderLock(orderCode, async () => {
+            // Ask before opening the transaction, so that it never waits for Barion. The payment
+            // handler asks again, but gets this recent answer.
+            const payment = await this.barionService.getPaymentState(paymentId);
             try {
                 return await this.connection.withTransaction(ctx, txCtx =>
-                    this.syncOrder(txCtx, orderCode, paymentId),
+                    this.syncOrder(txCtx, orderCode, paymentId, payment),
                 );
             } catch (e) {
                 if (e instanceof SettlementRefusedError) {
@@ -58,7 +61,12 @@ export class BarionSyncService {
         });
     }
 
-    private async syncOrder(ctx: RequestContext, orderCode: string, paymentId: string): Promise<BarionSyncResult> {
+    private async syncOrder(
+        ctx: RequestContext,
+        orderCode: string,
+        paymentId: string,
+        payment: BarionPaymentState | PaymentStateError,
+    ): Promise<BarionSyncResult> {
         const order = await this.orderService.findOneByCode(ctx, orderCode, ['payments']);
         if (!order) {
             return { status: 'FAILED', orderCode, message: 'A rendelés nem található.' };
@@ -69,7 +77,6 @@ export class BarionSyncService {
             return { ...result, status: 'SETTLED' };
         }
 
-        const payment = await this.barionService.getPaymentState(paymentId);
         const belongsToOrder = payment.success && this.barionService.belongsToOrder(payment, order);
 
         if (settledPayments.length) {

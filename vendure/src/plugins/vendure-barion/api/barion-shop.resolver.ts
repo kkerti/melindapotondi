@@ -6,7 +6,6 @@ import {
     isGraphQlErrorResult,
     OrderService,
     RequestContext,
-    Transaction,
 } from '@vendure/core';
 
 import { BarionSyncResult, BarionSyncService } from '../services/barion-sync.service';
@@ -29,7 +28,7 @@ export class BarionShopResolver {
         private barionSyncService: BarionSyncService,
     ) {}
 
-    @Transaction()
+    // No @Transaction() on these: it would stay open while waiting for Barion.
     @Mutation()
     async initiateBarionPayment(@Ctx() ctx: RequestContext): Promise<BarionPaymentResult> {
         const order = await this.activeOrderService.getActiveOrder(ctx, undefined);
@@ -52,7 +51,7 @@ export class BarionShopResolver {
         return { success, paymentId, gatewayUrl, errorMessage: error };
     }
 
-    // No @Transaction() here: the sync must commit before it releases its lock on the order.
+    // The sync opens its own transaction, and commits before it releases its lock on the order.
     @Mutation()
     syncBarionPayment(
         @Ctx() ctx: RequestContext,

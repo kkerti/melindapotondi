@@ -9,6 +9,7 @@
     "dev": "vendure dev all",
     "dev:reset-db": "ts-node src/scripts/reset-database.ts",
     "dev:setup": "ts-node src/scripts/dev-setup.ts",
+    "e2e:server": "ts-node src/scripts/e2e-server.ts",
     "build": "vendure build all",
     "build:server": "vendure build server",
     "build:worker": "vendure build worker",
@@ -30,6 +31,7 @@
   },
   "devDependencies": {
     "@vendure/cli": "3.9",
+    "@vendure/testing": "3.9",
     "ts-node": "10.9.2",
     "typescript": "5.8.2",
     "vite": "7.3.6"

@@ -36,6 +36,17 @@ npm run dev
 
 will start the Vendure server, [worker](https://www.vendure.io/docs/developer-guide/vendure-worker/) and Dashboard.
 
+## E2E test server
+
+```
+npm run e2e:server
+```
+
+runs the same shop on port 3050 with a fresh SQLite database and the same seed (`@vendure/testing`),
+for the storefront's Playwright tests. It opens the port once the shop is seeded, after about 20
+seconds, and runs until it is stopped. It does not touch the Postgres database. Barion runs in
+sandbox mode with the credentials from `.env`, and redirects to `http://localhost:5175`.
+
 ## Build
 
 ```
