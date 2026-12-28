@@ -1,215 +1,67 @@
-# Melinda Potondi - Vendure E-commerce Development Platform
+# Melinda Potondi
 
-A comprehensive development platform for building Vendure e-commerce solutions with integrated documentation access and AI-assisted feature planning.
+The web shop of a Hungarian ceramics maker: a [Vendure](https://www.vendure.io/) 3.9 backend and a
+SvelteKit storefront, with Barion payment and delivery to Foxpost parcel lockers or to the door.
 
-## 🏗️ Project Structure
+## Layout
 
-```
-melindapotondi/
-├── .github/                          # GitHub Copilot integration & planning
-│   ├── FEATURE_PLANNING_TEMPLATE.md  # Interactive feature planning template
-│   ├── COPILOT_PROMPTS.md           # Specialized Copilot prompts for Vendure
-│   └── INTERACTIVE_WORKFLOW.md      # Collaborative development workflow
-├── mcp-vendure/                     # MCP server for Vendure documentation
-│   ├── src/index.ts                # Main MCP server implementation
-│   ├── package.json                # MCP server dependencies
-│   └── README.md                   # MCP server documentation
-└── README.md                       # This file
-```
+| Path | What it is |
+| --- | --- |
+| [`vendure/`](vendure/README.md) | Backend: shop and admin APIs, worker, dashboard, demo shop data |
+| [`melindapotondi.eu/`](melindapotondi.eu/README.md) | Storefront (SvelteKit), including the e2e test |
+| `iac/postgresql/` | Local Postgres 16 in Docker |
 
-## 🚀 Features
+## Prerequisites
 
-### 📖 MCP Vendure Documentation Server
-- **Live Documentation Access**: Direct integration with docs.vendure.io/llm.txt
-- **Smart Search**: Context-aware search through Vendure documentation
-- **API Reference**: Quick access to GraphQL and TypeScript API references
-- **Plugin Examples**: Curated examples for plugin development
-- **Intelligent Caching**: Performance-optimized documentation retrieval
+- Node.js 24 (22.18 or a later 22.x also works) and npm
+- Docker with Docker Compose
+- To test payments: a Barion sandbox shop
 
-### 🎯 Interactive Feature Planning
-- **Structured Planning Templates**: Comprehensive feature planning framework
-- **GitHub Copilot Integration**: Specialized prompts for Vendure development
-- **Interactive Workflow**: Collaborative development process with AI assistance
-- **Best Practices**: Built-in software engineering and architectural guidance
+## First-time setup
 
-## 🛠️ Setup Instructions
+1. Install the dependencies, from the repo root:
 
-### 1. MCP Server Setup
+   ```sh
+   (cd vendure && npm install)
+   (cd melindapotondi.eu && npm install)
+   ```
 
-```bash
-# Install MCP server dependencies
-cd mcp-vendure
-npm install
+2. Copy `vendure/.env.example` to `vendure/.env` and fill it in. For local work use `APP_ENV=dev`,
+   `PORT=3000`, `DB_HOST=localhost`, `DB_PORT=6543` and `DB_SCHEMA=public`, and choose the other
+   database and superadmin values yourself. The database container reads the same file.
+3. Start the database and create the demo shop:
 
-# Build the server
-npm run build
+   ```sh
+   (cd iac/postgresql && docker compose up -d)
+   (cd vendure && npm run dev:setup)
+   ```
 
-# Test the server
-npm start
-```
+`dev:setup` **deletes the local database and the uploaded images** before it seeds the shop. To start
+over later, stop the Vendure dev server and run it again.
 
-### 2. Configure MCP Client
+## Daily start
 
-Add to your MCP client configuration (e.g., Claude Desktop):
-
-```json
-{
-  "mcpServers": {
-    "vendure-docs": {
-      "command": "node",
-      "args": ["/path/to/melindapotondi/mcp-vendure/dist/index.js"],
-      "env": {}
-    }
-  }
-}
+```sh
+(cd iac/postgresql && docker compose up -d)
+(cd vendure && npm run dev)            # keeps running
+(cd melindapotondi.eu && npm run dev)  # in a second terminal
 ```
 
-### 3. GitHub Copilot Integration
+The shop is on <http://localhost:5174>, the dashboard on <http://localhost:5173/dashboard>.
 
-1. Copy `.github/FEATURE_PLANNING_TEMPLATE.md` for each new feature
-2. Use prompts from `.github/COPILOT_PROMPTS.md` in your development
-3. Follow the workflow in `.github/INTERACTIVE_WORKFLOW.md`
+**Barion:** orders are only marked as paid if Barion can reach Vendure, so local payments need a tunnel to port 3000.
+See [the Barion plugin's README](vendure/src/plugins/vendure-barion/README.md).
 
-## 🎯 Getting Started with Feature Development
+**End-to-end test:** `npm run e2e` in `melindapotondi.eu/` starts its own servers and pays in the Barion sandbox.
+Read [the storefront's README](melindapotondi.eu/README.md#end-to-end-test) first: failed runs use up the sandbox wallet.
 
-### Step 1: Plan Your Feature
-```bash
-# Copy the planning template
-cp .github/FEATURE_PLANNING_TEMPLATE.md features/my-new-feature.md
-```
+## Ports
 
-### Step 2: Use GitHub Copilot for Planning
-Open the feature planning document and start a conversation with Copilot:
-
-```markdown
-I need to plan a new Vendure feature for [DESCRIBE YOUR FEATURE].
-
-Help me:
-1. Define clear user stories
-2. Identify technical requirements  
-3. Suggest architecture approaches
-4. Plan the implementation phases
-```
-
-### Step 3: Interactive Development
-Follow the interactive workflow in `.github/INTERACTIVE_WORKFLOW.md` to:
-- Collaborate with Copilot on design decisions
-- Get code suggestions with proper context
-- Iterate on implementation
-- Review and optimize code
-
-### Step 4: Access Vendure Documentation
-Use the MCP server to get real-time access to Vendure documentation:
-- Search for specific concepts
-- Get API references
-- Find plugin examples
-- Access best practices
-
-## 🔧 MCP Server Tools
-
-The MCP server provides three main tools:
-
-### `fetch_vendure_docs`
-Search through Vendure's comprehensive documentation.
-```json
-{
-  "query": "GraphQL mutations for orders",
-  "section": "API Reference"
-}
-```
-
-### `get_vendure_api_reference`
-Get specific API references for GraphQL or TypeScript.
-```json
-{
-  "apiType": "graphql",
-  "entityName": "Order"
-}
-```
-
-### `get_vendure_plugin_examples`
-Find examples for plugin development.
-```json
-{
-  "pluginType": "payment",
-  "complexity": "intermediate"
-}
-```
-
-## 📚 Documentation & Templates
-
-### Feature Planning
-- **Template**: `.github/FEATURE_PLANNING_TEMPLATE.md`
-- **Purpose**: Comprehensive feature planning with architecture considerations
-- **Usage**: Copy for each new feature, fill out collaboratively with Copilot
-
-### Copilot Prompts
-- **File**: `.github/COPILOT_PROMPTS.md`
-- **Purpose**: Specialized prompts for Vendure development
-- **Categories**: Services, Entities, Resolvers, Plugins, Testing, Documentation
-
-### Interactive Workflow
-- **File**: `.github/INTERACTIVE_WORKFLOW.md`
-- **Purpose**: Step-by-step collaborative development process
-- **Benefits**: Structured approach to AI-assisted development
-
-## 🏆 Best Practices
-
-### Architecture
-- Follow Vendure plugin architecture patterns
-- Use dependency injection properly
-- Implement event-driven designs
-- Consider performance and scalability
-
-### Code Quality
-- Use TypeScript strict mode
-- Implement comprehensive error handling
-- Write thorough tests
-- Follow security best practices
-
-### Development Process
-- Plan features thoroughly before coding
-- Use interactive development with Copilot
-- Iterate on designs based on feedback
-- Document architectural decisions
-
-## 🤝 Contributing
-
-1. **Plan First**: Use the feature planning template
-2. **Collaborate**: Leverage GitHub Copilot for design and implementation
-3. **Test**: Ensure comprehensive test coverage
-4. **Document**: Update documentation for new features
-5. **Review**: Use the interactive workflow for code reviews
-
-## 📖 Additional Resources
-
-- [Vendure Documentation](https://docs.vendure.io)
-- [Vendure Plugin Development Guide](https://docs.vendure.io/guides/developer-guide/plugins/)
-- [GraphQL API Reference](https://docs.vendure.io/reference/graphql-api/)
-- [TypeScript API Reference](https://docs.vendure.io/reference/typescript-api/)
-
-## 🔄 Workflow Summary
-
-```mermaid
-graph TD
-    A[Copy Feature Template] --> B[Plan with Copilot]
-    B --> C[Design Architecture]
-    C --> D[Implement Iteratively]
-    D --> E[Access Vendure Docs via MCP]
-    E --> F[Review & Refine]
-    F --> G[Document & Deploy]
-    G --> H[Retrospective]
-    H --> A
-```
-
-## 📞 Support
-
-For questions about:
-- **MCP Server**: Check `mcp-vendure/README.md`
-- **Feature Planning**: Review `.github/INTERACTIVE_WORKFLOW.md`
-- **Vendure Development**: Use the MCP server to access documentation
-- **GitHub Copilot**: Reference `.github/COPILOT_PROMPTS.md`
-
----
-
-**Happy Building with Vendure! 🚀**
+| Port | Used by |
+| --- | --- |
+| 3000 | Vendure server (`/shop-api`, `/admin-api`) |
+| 5173 | Vendure dashboard in development |
+| 5174 | Storefront in development |
+| 3050 | Vendure started by the e2e test (SQLite) |
+| 5175 | Storefront started by the e2e test |
+| 6543 | Postgres (`DB_PORT`) |

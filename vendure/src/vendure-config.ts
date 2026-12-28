@@ -1,5 +1,5 @@
 import {
-    dummyPaymentHandler,
+    LanguageCode,
     DefaultJobQueuePlugin,
     DefaultSchedulerPlugin,
     DefaultSearchPlugin,
@@ -62,6 +62,7 @@ class OrderByCodeWindowAccessStrategy implements OrderByCodeAccessStrategy {
 }
 
 export const config: VendureConfig = {
+    defaultLanguageCode: LanguageCode.hu,
     apiOptions: {
         port: serverPort,
         adminApiPath: 'admin-api',
@@ -104,20 +105,55 @@ export const config: VendureConfig = {
         password: process.env.DB_PASSWORD,
     },
     paymentOptions: {
-        paymentMethodHandlers: [dummyPaymentHandler],
+        // The Barion plugin adds its handler.
+        paymentMethodHandlers: [],
     },
     // When adding or altering custom field definitions, the database will
     // need to be updated. See the "Migrations" section in README.md.
-    customFields: {},
+    customFields: {
+        // The Foxpost parcel locker chosen at checkout. The storefront sets these with the
+        // standard `setOrderCustomFields` mutation.
+        Order: [
+            {
+                name: 'foxpostPlaceId',
+                type: 'string',
+                nullable: true,
+                public: true,
+                label: [{ languageCode: LanguageCode.hu, value: 'Foxpost automata azonosító' }],
+            },
+            {
+                name: 'foxpostPointName',
+                type: 'string',
+                nullable: true,
+                public: true,
+                label: [{ languageCode: LanguageCode.hu, value: 'Foxpost automata neve' }],
+            },
+            {
+                name: 'foxpostPointAddress',
+                type: 'string',
+                nullable: true,
+                public: true,
+                label: [{ languageCode: LanguageCode.hu, value: 'Foxpost automata címe' }],
+            },
+            {
+                // The whole pickup point as a JSON string, stored exactly as the storefront sends it.
+                // It comes from the customer's browser and is not validated.
+                name: 'foxpostPointData',
+                type: 'text',
+                nullable: true,
+                public: true,
+                label: [{ languageCode: LanguageCode.hu, value: 'Foxpost automata adatai (JSON)' }],
+            },
+        ],
+    },
     plugins: [
         GraphiqlPlugin.init(),
         AssetServerPlugin.init({
             route: 'assets',
             assetUploadDir: path.join(__dirname, '../static/assets'),
-            // For local dev, the correct value for assetUrlPrefix should
-            // be guessed correctly, but for production it will usually need
-            // to be set manually to match your production url.
-            assetUrlPrefix: IS_DEV ? undefined : 'https://www.my-shop.com/assets/',
+            // Guessed from the request when unset, which works in development. In production, set it
+            // to the public URL of the assets, e.g. https://api.example.com/assets/
+            assetUrlPrefix: process.env.ASSET_URL_PREFIX || undefined,
         }),
         DefaultSchedulerPlugin.init(),
         DefaultJobQueuePlugin.init({ useDatabaseForBuffer: true }),
@@ -147,7 +183,7 @@ export const config: VendureConfig = {
             posKey: process.env.BARION_POS_KEY || '',
             payeeEmail: process.env.BARION_PAYEE_EMAIL || '',
             callbackUrl: process.env.BARION_CALLBACK_URL || 'http://localhost:3000/payments/barion/callback',
-            redirectUrl: process.env.BARION_REDIRECT_URL || 'http://localhost:4321/checkout/barion-return',
+            redirectUrl: process.env.BARION_REDIRECT_URL || 'http://localhost:5174/checkout/barion-return',
             sandbox: process.env.BARION_SANDBOX === 'true',
         }),
         VendureWorkshopPlugin.init(),

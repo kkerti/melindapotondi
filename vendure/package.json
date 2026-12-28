@@ -7,25 +7,31 @@
     "dev:worker": "vendure dev worker",
     "dev:dashboard": "vendure dev dashboard",
     "dev": "vendure dev all",
+    "dev:reset-db": "ts-node src/scripts/reset-database.ts",
+    "dev:setup": "ts-node src/scripts/dev-setup.ts",
+    "e2e:server": "ts-node src/scripts/e2e-server.ts",
     "build": "vendure build all",
     "build:server": "vendure build server",
     "build:worker": "vendure build worker",
     "build:dashboard": "vendure build dashboard",
     "start:server": "node ./dist/index.js",
     "start:worker": "node ./dist/index-worker.js",
-    "start": "vendure start all"
+    "start": "vendure start all",
+    "update-vendure": "node ./update-vendure.js"
   },
   "dependencies": {
-    "@vendure/asset-server-plugin": "3.7.2",
-    "@vendure/core": "3.7.2",
-    "@vendure/dashboard": "3.7.2",
-    "@vendure/email-plugin": "3.7.2",
-    "@vendure/graphiql-plugin": "3.7.2",
+    "@vendure/asset-server-plugin": "3.9",
+    "@vendure/core": "3.9",
+    "@vendure/dashboard": "3.9",
+    "@vendure/email-plugin": "3.9",
+    "@vendure/graphiql-plugin": "3.9",
     "dotenv": "17.4.2",
-    "pg": "8.23.0"
+    "pg": "8.23.0",
+    "sharp": "0.35.6"
   },
   "devDependencies": {
-    "@vendure/cli": "3.7.2",
+    "@vendure/cli": "3.9",
+    "@vendure/testing": "3.9",
     "ts-node": "10.9.2",
     "typescript": "5.8.2",
     "vite": "7.3.6"

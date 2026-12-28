@@ -1,0 +1,43 @@
+@import 'tailwindcss';
+
+@theme {
+	--font-display: 'Fraunces', Georgia, serif;
+	--font-sans: 'Nunito Sans', system-ui, sans-serif;
+
+	--color-cream: #fbf6ef; /* page background */
+	--color-paper: #fffdf9; /* inputs, cards */
+	--color-sand: #efe3d3; /* borders, image placeholders */
+	--color-clay: #b04f34; /* accent */
+	--color-clay-dark: #8a3c27;
+	--color-leaf: #4f6a43; /* in stock, success */
+	--color-ink: #3b2d26; /* text */
+	--color-muted: #6f5e54;
+}
+
+@layer base {
+	html {
+		@apply bg-cream font-sans text-ink motion-safe:scroll-smooth;
+	}
+
+	html:has(dialog[open]) {
+		overflow: hidden;
+	}
+
+	h1,
+	h2,
+	h3 {
+		@apply font-display text-balance;
+	}
+
+	:focus-visible {
+		@apply outline-2 outline-offset-2 outline-clay;
+	}
+
+	button:not(:disabled) {
+		cursor: pointer;
+	}
+}
+
+@utility button {
+	@apply inline-block rounded-full bg-clay px-8 py-3 text-center font-bold text-paper hover:bg-clay-dark disabled:opacity-50;
+}

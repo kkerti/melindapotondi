@@ -37,6 +37,8 @@ export interface PaymentStateResult {
 @Injectable()
 export class BarionService {
     private readonly apiBaseUrl: string;
+    // Barion answers one state query per payment every 5 seconds, but the callback and settlePayment both ask.
+    private readonly recentStates = new Map<string, PaymentStateResult>();
 
     constructor(@Inject(VENDURE_BARION_PLUGIN_OPTIONS) private options: PluginInitOptions) {
         this.apiBaseUrl = options.sandbox ? BARION_API_SANDBOX : BARION_API_PRODUCTION;
@@ -55,8 +57,8 @@ export class BarionService {
             description: line.productVariant.sku || line.productVariant.name,
             quantity: line.quantity,
             unit: 'db',
-            unitPrice: line.proratedUnitPrice / 100, // Convert from cents to currency units
-            itemTotal: line.proratedLinePrice / 100,
+            unitPrice: line.proratedUnitPriceWithTax / 100, // Convert from cents to currency units
+            itemTotal: line.proratedLinePriceWithTax / 100,
             sku: line.productVariant.sku || undefined,
         }));
 
@@ -67,8 +69,8 @@ export class BarionService {
                 description: 'Szállítási költség',
                 quantity: 1,
                 unit: 'db',
-                unitPrice: order.shipping / 100,
-                itemTotal: order.shipping / 100,
+                unitPrice: order.shippingWithTax / 100,
+                itemTotal: order.shippingWithTax / 100,
             });
         }
 
@@ -146,6 +148,10 @@ export class BarionService {
      * Get the current state of a Barion payment
      */
     async getPaymentState(paymentId: string): Promise<PaymentStateResult> {
+        const recentState = this.recentStates.get(paymentId);
+        if (recentState) {
+            return recentState;
+        }
         try {
             Logger.info(`Fetching payment state for ${paymentId}`, loggerCtx);
 
@@ -171,12 +177,15 @@ export class BarionService {
 
             if (isPaymentStateResponse(data)) {
                 Logger.info(`Barion payment ${paymentId} status: ${data.Status}`, loggerCtx);
-                return {
+                const state: PaymentStateResult = {
                     success: true,
                     status: data.Status,
                     total: data.Total,
                     currency: data.Currency,
                 };
+                this.recentStates.set(paymentId, state);
+                setTimeout(() => this.recentStates.delete(paymentId), 5000).unref();
+                return state;
             }
 
             Logger.error('Unexpected response from Barion API', loggerCtx);
