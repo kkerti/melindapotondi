@@ -5,6 +5,8 @@ import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
+	// 5173 belongs to Vendure's dashboard; Barion returns customers to this port
+	server: { port: 5174, strictPort: true },
 	plugins: [
 		enhancedImages(),
 		tailwindcss(),
