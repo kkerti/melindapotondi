@@ -86,7 +86,7 @@ export type UpdateOrderCustomFieldsInput = {
 export type CartQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type CartQuery = { activeOrder: { id: string, state: string, totalQuantity: number, subTotalWithTax: number, lines: Array<{ id: string, quantity: number, unitPriceWithTax: number, linePriceWithTax: number, featuredAsset: { preview: string } | null, productVariant: { id: string, name: string, product: { id: string, slug: string } } }> } | null };
+export type CartQuery = { activeOrder: { id: string, code: string, state: string, totalQuantity: number, subTotalWithTax: number, lines: Array<{ id: string, quantity: number, unitPriceWithTax: number, linePriceWithTax: number, featuredAsset: { preview: string } | null, productVariant: { id: string, name: string, product: { id: string, slug: string } } }> } | null };
 
 export type AddToCartMutationVariables = Exact<{
   productVariantId: string | number;
@@ -143,7 +143,7 @@ export type ProductQuery = { product: { id: string, name: string, slug: string, 
 export type CheckoutQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type CheckoutQuery = { activeOrder: { id: string, customer: { firstName: string, lastName: string, emailAddress: string, phoneNumber: string | null } | null, shippingAddress: { fullName: string | null, company: string | null, streetLine1: string | null, streetLine2: string | null, postalCode: string | null, city: string | null, phoneNumber: string | null } | null, billingAddress: { fullName: string | null, company: string | null, streetLine1: string | null, streetLine2: string | null, postalCode: string | null, city: string | null, phoneNumber: string | null } | null, shippingLines: Array<{ shippingMethod: { code: string } }>, customFields: { foxpostPlaceId: string | null, foxpostPointName: string | null, foxpostPointAddress: string | null } | null } | null, eligibleShippingMethods: Array<{ id: string, code: string, name: string, description: string, priceWithTax: number }> };
+export type CheckoutQuery = { activeOrder: { id: string, code: string, customer: { firstName: string, lastName: string, emailAddress: string, phoneNumber: string | null } | null, shippingAddress: { fullName: string | null, company: string | null, streetLine1: string | null, streetLine2: string | null, postalCode: string | null, city: string | null, phoneNumber: string | null } | null, billingAddress: { fullName: string | null, company: string | null, streetLine1: string | null, streetLine2: string | null, postalCode: string | null, city: string | null, phoneNumber: string | null } | null, shippingLines: Array<{ shippingMethod: { code: string } }>, customFields: { foxpostPlaceId: string | null, foxpostPointName: string | null, foxpostPointAddress: string | null } | null } | null, eligibleShippingMethods: Array<{ id: string, code: string, name: string, description: string, priceWithTax: number }> };
 
 export type AddressPartsFragment = { fullName: string | null, company: string | null, streetLine1: string | null, streetLine2: string | null, postalCode: string | null, city: string | null, phoneNumber: string | null };
 
@@ -181,7 +181,7 @@ export type PrepareOrderMutation = { customer:
 export type InitiateBarionPaymentMutationVariables = Exact<{ [key: string]: never; }>;
 
 
-export type InitiateBarionPaymentMutation = { initiateBarionPayment: { success: boolean, gatewayUrl: string | null, errorMessage: string | null } };
+export type InitiateBarionPaymentMutation = { initiateBarionPayment: { success: boolean, paymentId: string | null, gatewayUrl: string | null, errorMessage: string | null } };
 
 export type SyncBarionPaymentMutationVariables = Exact<{
   orderCode: string;
@@ -189,7 +189,7 @@ export type SyncBarionPaymentMutationVariables = Exact<{
 }>;
 
 
-export type SyncBarionPaymentMutation = { syncBarionPayment: { status: BarionSyncStatus, orderCode: string, message: string | null } };
+export type SyncBarionPaymentMutation = { syncBarionPayment: { status: BarionSyncStatus, orderState: string | null, barionStatus: string | null, message: string | null } };
 
 export type PlacedOrderQueryVariables = Exact<{
   code: string;
@@ -231,6 +231,7 @@ export const CartDocument = new TypedDocumentString(`
     query Cart {
   activeOrder {
     id
+    code
     state
     totalQuantity
     subTotalWithTax
@@ -364,6 +365,7 @@ export const CheckoutDocument = new TypedDocumentString(`
     query Checkout {
   activeOrder {
     id
+    code
     customer {
       firstName
       lastName
@@ -447,6 +449,7 @@ export const InitiateBarionPaymentDocument = new TypedDocumentString(`
     mutation InitiateBarionPayment {
   initiateBarionPayment {
     success
+    paymentId
     gatewayUrl
     errorMessage
   }
@@ -456,7 +459,8 @@ export const SyncBarionPaymentDocument = new TypedDocumentString(`
     mutation SyncBarionPayment($orderCode: String!, $paymentId: String!) {
   syncBarionPayment(orderCode: $orderCode, paymentId: $paymentId) {
     status
-    orderCode
+    orderState
+    barionStatus
     message
   }
 }

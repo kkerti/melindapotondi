@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { refreshAll } from '$app/navigation';
+	import { afterNavigate, refreshAll } from '$app/navigation';
 	import { page } from '$app/state';
+	import { getCart } from '#lib/cart.remote.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -13,6 +14,11 @@
 		if (!data.pending) return;
 		const timer = setTimeout(refreshAll, RECHECK_MS);
 		return () => clearTimeout(timer);
+	});
+
+	// The header already holds the cart, from before load() unlocked it
+	afterNavigate(() => {
+		if (data.unlocked) getCart().refresh();
 	});
 </script>
 
@@ -35,7 +41,10 @@
 	{:else}
 		<h1 class="text-4xl">Nem tudtuk lezárni a rendelést</h1>
 		<p role="alert" class="mt-4 text-lg">{data.message}</p>
-		<a href="mailto:hello@melindapotondi.eu?subject=Rendelés {data.orderCode}" class="button mt-8">
+		<a
+			href="mailto:hello@melindapotondi.eu?subject={encodeURIComponent(`Rendelés ${data.orderCode}`)}"
+			class="button mt-8"
+		>
 			Írj nekünk
 		</a>
 	{/if}

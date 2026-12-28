@@ -1,3 +1,4 @@
+import type { Cookies } from '@sveltejs/kit';
 import { getRequestEvent } from '$app/server';
 import { VENDURE_SHOP_API_URL } from '$app/env/private';
 import type { TypedDocumentString } from './gql/graphql';
@@ -22,6 +23,11 @@ export function hasSession() {
 	return Boolean(getRequestEvent().cookies.get(TOKEN_COOKIE));
 }
 
+/** The `Set-Cookie` header that ends the visitor's session. */
+export function expiredTokenCookie(cookies: Cookies) {
+	return cookies.serialize(TOKEN_COOKIE, '', { path: '/', httpOnly: true, sameSite: 'lax', maxAge: 0 });
+}
+
 /**
  * Runs one operation against the Vendure shop API, as the current visitor.
  * Throws on network and GraphQL errors. Vendure `ErrorResult`s are part of the typed result:
@@ -31,7 +37,7 @@ export async function shop<TResult, TVariables>(
 	document: TypedDocumentString<TResult, TVariables>,
 	...[variables]: VariablesArg<TVariables>
 ): Promise<TResult> {
-	const { cookies } = getRequestEvent();
+	const { cookies, locals } = getRequestEvent();
 	const query = document.toString();
 	const token = cookies.get(TOKEN_COOKIE);
 
@@ -46,15 +52,21 @@ export async function shop<TResult, TVariables>(
 	});
 
 	// SvelteKit only lets forms, commands and load functions write cookies, not queries.
-	// Orders are always started by a mutation, so a token issued to a read can be dropped.
 	const newToken = response.headers.get('vendure-auth-token');
-	if (newToken && newToken !== token && query.trimStart().startsWith('mutation')) {
-		cookies.set(TOKEN_COOKIE, newToken, {
-			path: '/',
-			httpOnly: true,
-			sameSite: 'lax',
-			maxAge: TOKEN_MAX_AGE
-		});
+	if (newToken && newToken !== token) {
+		if (query.trimStart().startsWith('mutation')) {
+			cookies.set(TOKEN_COOKIE, newToken, {
+				path: '/',
+				httpOnly: true,
+				sameSite: 'lax',
+				maxAge: TOKEN_MAX_AGE
+			});
+			locals.staleSession = false;
+		} else if (token) {
+			// Vendure no longer knows our token. A cart is always started by a mutation, so nothing
+			// is lost by dropping the new one: hooks.server.ts removes the cookie.
+			locals.staleSession = true;
+		}
 	}
 
 	const body = await response.json().catch(() => null);

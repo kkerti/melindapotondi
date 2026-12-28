@@ -2,6 +2,7 @@ import * as v from 'valibot';
 import { invalid, redirect } from '@sveltejs/kit';
 import { form, query } from '$app/server';
 import { checkoutSchema } from '#lib/checkout-schema.ts';
+import { forgetPayment, rememberPayment } from '#lib/server/barion-payment.ts';
 import {
 	CheckoutQuery,
 	InitiateBarionPaymentMutation,
@@ -9,7 +10,7 @@ import {
 } from '#lib/server/checkout.graphql.ts';
 import { findFoxpostPoint, searchFoxpostPoints } from '#lib/server/foxpost.ts';
 import type { AddressPartsFragment } from '#lib/server/gql/graphql.ts';
-import { lockOrder, unlockOrder } from '#lib/server/order-lock.ts';
+import { lockOrder, reopenOrder, unlockOrder } from '#lib/server/order-lock.ts';
 import { errorMessage, hasSession, shop } from '#lib/server/vendure.ts';
 
 const GENERIC_ERROR = 'Valami hiba történt, a fizetés nem indult el. Kérjük, próbáld újra.';
@@ -69,8 +70,9 @@ export const searchFoxpost = query(
 /** Saves the checkout form, locks the order and sends the customer to Barion. */
 export const pay = form(checkoutSchema, async (data, issue) => {
 	// Still locked if this page was open while the customer was at Barion in another tab.
-	// Addresses and shipping can only be set in AddingItems.
-	await unlockOrder();
+	// Addresses and shipping can only be set in AddingItems. If they paid there, this redirects.
+	const { message } = await reopenOrder();
+	if (message) invalid(message);
 
 	const { activeOrder, eligibleShippingMethods } = await shop(CheckoutQuery);
 	if (!activeOrder) redirect(303, '/cart');
@@ -129,7 +131,7 @@ export const pay = form(checkoutSchema, async (data, issue) => {
 	const refused = await lockOrder();
 	if (refused) invalid(refused);
 
-	const gatewayUrl = await startPayment();
+	const gatewayUrl = await startPayment(activeOrder.code);
 	if (!gatewayUrl) {
 		await unlockOrder();
 		invalid(GENERIC_ERROR);
@@ -138,10 +140,14 @@ export const pay = form(checkoutSchema, async (data, issue) => {
 });
 
 /** The Barion page to send the customer to, or null when the payment could not be started. */
-async function startPayment() {
+async function startPayment(orderCode: string) {
 	try {
 		const { initiateBarionPayment: payment } = await shop(InitiateBarionPaymentMutation);
-		if (payment.success && payment.gatewayUrl) return payment.gatewayUrl;
+		if (payment.success && payment.gatewayUrl) {
+			if (payment.paymentId) rememberPayment({ orderCode, paymentId: payment.paymentId });
+			else forgetPayment();
+			return payment.gatewayUrl;
+		}
 		console.error('Barion payment did not start:', payment.errorMessage);
 	} catch (error) {
 		console.error('Barion payment did not start:', error);

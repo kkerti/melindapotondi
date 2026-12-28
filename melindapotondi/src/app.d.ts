@@ -3,7 +3,10 @@
 declare global {
 	namespace App {
 		// interface Error {}
-		// interface Locals {}
+		interface Locals {
+			/** Vendure no longer knows the session in the visitor's cookie */
+			staleSession?: boolean;
+		}
 		// interface PageData {}
 		// interface PageState {}
 		// interface Platform {}

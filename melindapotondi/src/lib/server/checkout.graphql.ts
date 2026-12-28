@@ -4,6 +4,7 @@ export const CheckoutQuery = graphql(`
 	query Checkout {
 		activeOrder {
 			id
+			code
 			customer {
 				firstName
 				lastName
@@ -100,6 +101,7 @@ export const InitiateBarionPaymentMutation = graphql(`
 	mutation InitiateBarionPayment {
 		initiateBarionPayment {
 			success
+			paymentId
 			gatewayUrl
 			errorMessage
 		}
@@ -110,7 +112,8 @@ export const SyncBarionPaymentMutation = graphql(`
 	mutation SyncBarionPayment($orderCode: String!, $paymentId: String!) {
 		syncBarionPayment(orderCode: $orderCode, paymentId: $paymentId) {
 			status
-			orderCode
+			orderState
+			barionStatus
 			message
 		}
 	}

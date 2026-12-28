@@ -22,6 +22,12 @@
 <div class="mx-auto max-w-3xl">
 	<h1 class="text-4xl sm:text-5xl">Kosár</h1>
 
+	{#if data.message}
+		<p role="alert" class="mt-6 rounded-2xl border-2 border-clay bg-paper p-4">
+			{data.message}
+		</p>
+	{/if}
+
 	{#if cart}
 		<div class="mt-6 divide-y-2 divide-sand border-y-2 border-sand">
 			{#each cart.lines as line (line.id)}

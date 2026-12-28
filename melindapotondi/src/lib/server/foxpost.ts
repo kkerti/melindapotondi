@@ -1,5 +1,6 @@
 const FEED_URL = 'https://cdn.foxpost.hu/foxplus.json';
 const MAX_AGE_MS = 12 * 60 * 60 * 1000;
+const RETRY_MS = 5 * 60 * 1000;
 const MAX_RESULTS = 20;
 
 export type FoxpostPoint = { id: string; name: string; address: string };
@@ -15,7 +16,7 @@ type FeedPoint = {
 	geolng: number;
 };
 
-let cache: { points: Promise<IndexedPoint[]>; loadedAt: number } | undefined;
+let cache: { points: Promise<IndexedPoint[]>; expiresAt: number } | undefined;
 
 /** Lower case without accents, so "gyor" finds "Győr" */
 function normalize(text: string) {
@@ -39,15 +40,16 @@ async function loadPoints(): Promise<IndexedPoint[]> {
 
 /** The whole feed (~7 MB), kept in memory. An old copy is better than none if a reload fails. */
 function getPoints() {
-	if (!cache || Date.now() - cache.loadedAt > MAX_AGE_MS) {
+	if (!cache || Date.now() > cache.expiresAt) {
 		const previous = cache;
 		const points = loadPoints().catch((error) => {
-			cache = undefined;
+			// Without a list the next request tries again, otherwise the old one is used for a while
+			cache = previous && { points: previous.points, expiresAt: Date.now() + RETRY_MS };
 			if (!previous) throw error;
 			console.error('Using the previous Foxpost list:', error);
 			return previous.points;
 		});
-		cache = { points, loadedAt: Date.now() };
+		cache = { points, expiresAt: Date.now() + MAX_AGE_MS };
 	}
 	return cache.points;
 }
