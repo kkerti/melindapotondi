@@ -18,6 +18,7 @@ export interface BarionSyncResult {
     status: 'SETTLED' | 'PENDING' | 'FAILED';
     orderCode: string;
     orderState?: string;
+    barionStatus?: string;
     message?: string;
 }
 
@@ -66,15 +67,23 @@ export class BarionSyncService {
         return this.withOrderLock(orderCode, async () => {
             // Ask before opening the transaction, so that it never waits for Barion.
             const payment = await this.barionService.getPaymentState(paymentId);
+            const barionStatus = payment.success ? payment.status : undefined;
             try {
-                return await this.connection.withTransaction(ctx, txCtx =>
+                const result = await this.connection.withTransaction(ctx, txCtx =>
                     this.syncOrder(txCtx, orderCode, paymentId, payment),
                 );
+                return { ...result, barionStatus };
             } catch (e) {
                 if (e instanceof SettlementRefusedError) {
                     // With the outer ctx, because the transaction was rolled back.
                     const order = await this.refuse(ctx, orderCode, paymentId, e.message);
-                    return { status: 'FAILED', orderCode, orderState: order.state, message: PAID_BUT_NOT_ACCEPTED };
+                    return {
+                        status: 'FAILED',
+                        orderCode,
+                        orderState: order.state,
+                        barionStatus,
+                        message: PAID_BUT_NOT_ACCEPTED,
+                    };
                 }
                 throw e;
             }

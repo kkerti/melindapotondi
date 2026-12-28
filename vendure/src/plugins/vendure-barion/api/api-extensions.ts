@@ -21,6 +21,8 @@ export const shopApiExtensions = gql`
         status: BarionSyncStatus!
         orderCode: String!
         orderState: String
+        "Barion's own status of the payment, e.g. Prepared or InProgress. Null if Barion gave no answer."
+        barionStatus: String
         "An explanation which can be shown to the customer, if there is something to explain."
         message: String
     }

@@ -16,6 +16,8 @@ Integrates the [Barion](https://www.barion.com/) payment gateway with Vendure.
      payment every 5 seconds, so asking more often only repeats the previous answer.
    - `FAILED`: cancelled, failed or expired. Nothing was changed; to let the customer edit the
      cart again, transition the order back to `AddingItems`.
+   `barionStatus` is Barion's own status, to tell `Prepared` (not paid yet) from `InProgress` (the bank
+   is processing). It is null when Barion gave no answer.
 4. Barion also calls `callbackUrl` (`POST /payments/barion/callback`), which runs the same sync.
    This settles the order of a customer who pays and closes the browser. The two can arrive in any
    order. It answers 200 only for a final result, and otherwise 5xx so that Barion calls again.
